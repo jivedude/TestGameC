@@ -38,7 +38,17 @@ typedef double real64;
 	#define Assert(Test) (void (0))
 //#endif
 
+struct debug_read_result {
+	uint32 ContentSize;
+	void* Contents;
+};
+#define DEBUG_READ_ENTIRE_FILE(name) debug_read_result name(char* FileName)
+typedef DEBUG_READ_ENTIRE_FILE(debug_platform_read_entire_file);
 
+//void* DebugReadEntireFile(const char* FileName) ;
+#define DEBUG_FREE_FILE_MEMORY(name) void name(void* Memory)
+typedef DEBUG_FREE_FILE_MEMORY(debug_platform_free_file_memory);
+//void DebugFreeFileMemory(void* Memory) ;
 
 
 struct game_offscreen_buffer {
@@ -95,6 +105,11 @@ inline void * PushStruct_(memory_arena *Arena, size_t size) {
 	return Result;
 };
 
+struct loaded_bitmap {
+	int32 Width;
+	int32 Height;
+	uint32* Pixels;
+};
 
 struct game_state {
 
@@ -102,6 +117,8 @@ struct game_state {
 	tile_map_position PlayerP;
 	world *World;
 
+	loaded_bitmap BackDrop;
+	loaded_bitmap HeroHead;
 };
 
 struct game_memory {
@@ -109,6 +126,9 @@ struct game_memory {
 	//todo: get functions defined in main TestGame to here pointers
 	uint64 PermanentStorageSize;
 	void* PermanentStorage;
+
+	debug_platform_read_entire_file *DebugReadEntireFile;
+	debug_platform_free_file_memory *DebugFreeFileMemory;
 
 };
 

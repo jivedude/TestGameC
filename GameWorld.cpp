@@ -19,13 +19,76 @@ internal void InitializeArena(memory_arena *Arena, size_t Size, uint8* BaseStora
 	Arena->Used = 0;
 }
 
+#pragma pack(push,1)
+struct /*__attribute__((__packed__))*/bitmap_header {
+	uint16 FileType; /* File type, always 4D42h ("BM") */
+	uint32 FileSize; /* Size of the file in bytes */
+	uint16 Reserved1; /* Always 0 */
+	uint16 Reserved2; /* Always 0 */
+	uint32 BitmapOffset; /* Starting position of image data in bytes */
+	uint32 Size;
+	int32 Width;
+	int32 Height;
+	uint16 Planes;
+	uint16 BitsPerPixel;
+	uint32 Compression; /* Compression methods used */
+	uint32 SizeOfBitmap; /* Size of bitmap in bytes */
+	int32 HorzResolution; /* Horizontal resolution in pixels per meter */
+	int32 VertResolution; /* Vertical resolution in pixels per meter */
+	uint32 ColorsUsed; /* Number of colors in the image */
+	uint32 ColorsImportant;
+
+	uint32 RedMask; /* Mask identifying bits of red component */
+	uint32 GreenMask; /* Mask identifying bits of green component */
+	uint32 BlueMask;
+
+};
+
+#pragma pack(pop)
+
+static loaded_bitmap LoadBmpTexture(game_memory *GameMemory, char* BmpFileName) {
+	loaded_bitmap Result = { };
+	debug_read_result BmpFile = GameMemory->DebugReadEntireFile(BmpFileName); //Thread context??
+
+	bitmap_header* BmpHeader = (bitmap_header *) BmpFile.Contents;
+
+	// BMP color is AA BB GG RR and rows go bottom up
+	// In little endian 0xRRGGBBAA - but we want 0xAARRGGBB
+
+	uint32 AlphaMask = ~(BmpHeader->RedMask | BmpHeader->GreenMask | BmpHeader->BlueMask);
+
+	uint32 *Pixels = (uint32 *) ((uint8 *) BmpFile.Contents + BmpHeader->BitmapOffset);
+	Result.Pixels = Pixels;
+	Result.Width = BmpHeader->Width;
+	Result.Height = BmpHeader->Height;
+
+	int RedShift = __builtin_ffs(BmpHeader->RedMask) - 1; //Move it to instrinsics
+	int GreenShift = __builtin_ffs(BmpHeader->GreenMask) - 1;
+	int BlueShift = __builtin_ffs(BmpHeader->BlueMask) - 1;
+	int AlphaShift = __builtin_ffs(AlphaMask) - 1;
+
+	uint32 *SourceDst = Pixels;
+	for (int32 Y = 0; Y < BmpHeader->Height; ++Y) {
+		for (int32 X = 0; X < BmpHeader->Width; ++X) {
+
+			//FInd the numbers of positions to  >> so we can shift << 24|16|8
+			uint32 C = *SourceDst;
+			*SourceDst++ = ((((C >> AlphaShift) & 0xFF) << 24) | (((C >> RedShift) & 0xFF) << 16)
+					| (((C >> GreenShift) & 0xFF) << 8) | (((C >> BlueShift) & 0xFF) << 0));
+
+		}
+
+	}
+	return Result;
+}
+
 static void DrawRectangle(game_offscreen_buffer *Buffer, real32 RealMinX, real32 RealMinY, real32 RealMaxX,
 		real32 RealMaxY, real32 R, real32 G, real32 B) {
 
-	int32 MinX = roundf(RealMinX);
-	int32 MinY = roundf(RealMinY);
-	int32 MaxX = roundf(RealMaxX);
-	int32 MaxY = roundf(RealMaxY);
+	int32 MinX = RoundReal32ToInt32(RealMinX);
+	int32 MinY = RoundReal32ToInt32(RealMinY);
+	int32 MaxX = RoundReal32ToInt32(RealMaxX);
+	int32 MaxY = RoundReal32ToInt32(RealMaxY);
 
 	if (MinX < 0)
 		MinX = 0;
@@ -38,7 +101,7 @@ static void DrawRectangle(game_offscreen_buffer *Buffer, real32 RealMinX, real32
 
 	uint32 Color = (RoundReal32ToInt32(R * 255.0f) << 16) | (RoundReal32ToInt32(G * 255.0f) << 8)
 			| (RoundReal32ToInt32(B * 255.0f) << 0);
-	uint32 ColorBlue = 0xFF0000FF;
+//	uint32 ColorBlue = 0xFF0000FF;
 	uint8 *Row = (uint8*) (Buffer->Memory + ((MinY * Buffer->Pitch)));
 	for (int32 Y = MinY; Y < MaxY; ++Y) {
 		uint32 *Pixel = (uint32*) Row + MinX;
@@ -56,12 +119,60 @@ static void DrawRectangle(game_offscreen_buffer *Buffer, real32 RealMinX, real32
 
 }
 
+internal void DrawBitmap(game_offscreen_buffer *Buffer, real32 RealX, real32 RealY, loaded_bitmap BitMap) {
+
+	int32 MinX = RoundReal32ToInt32(RealX);
+	int32 MinY = RoundReal32ToInt32(RealY);
+	int32 MaxX = RoundReal32ToInt32(RealX + (real32) BitMap.Width);
+	int32 MaxY = RoundReal32ToInt32(RealY + (real32) BitMap.Height);
+
+	if (MinX < 0)
+		MinX = 0;
+	if (MinY < 0)
+		MinY = 0;
+	if (MaxX > (int32) Buffer->Width)
+		MaxX = Buffer->Width;
+	if (MaxY > (int32) Buffer->Height)
+		MaxY = Buffer->Height;
+
+	uint32* SourceRow = BitMap.Pixels + BitMap.Width * (BitMap.Height - 1);
+	uint8* DestRow = (uint8*) (Buffer->Memory) + MinX * 4 + MinY * Buffer->Pitch;
+
+	for (int32 Y = 0; Y < BitMap.Height; ++Y) {
+		uint32* Dest = (uint32*) (DestRow);
+		uint32* Source = SourceRow;
+		for (int32 X = 0; X < BitMap.Width; ++X) {
+
+			real32 A = (real32) ((*Source >> 24) & 0xFF) / 255.0f;
+			real32 SR = (real32) ((*Source >> 16) & 0xFF);
+			real32 SG = (real32) ((*Source >> 8) & 0xFF);
+			real32 SB = (real32) ((*Source >> 0) & 0xFF);
+
+			real32 DR = (real32) ((*Dest >> 16) & 0xFF);
+			real32 DG = (real32) ((*Dest >> 8) & 0xFF);
+			real32 DB = (real32) ((*Dest >> 0) & 0xFF);
+
+			real32 R = (1.0f - A) * DR + A * SR;
+			real32 G = (1.0f - A) * DG + A * SG;
+			real32 B = (1.0f - A) * DB + A * SB;
+
+			*Dest = (uint32) (R + 0.5f) << 16 | (uint32) (G + 0.5f) << 8 | (uint32) (B + 0.5f) << 0;
+			Dest++;
+			Source++;
+		}
+		DestRow += Buffer->Pitch;
+		SourceRow -= BitMap.Width;
+	}
+}
+
 extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 
 	game_state *GameState = (game_state*) GameMemory->PermanentStorage;
 
 	if (!GameMemory->IsInitialized) {
 
+		GameState->BackDrop = LoadBmpTexture(GameMemory, "data/test/game-background.bmp");
+		GameState->HeroHead = LoadBmpTexture(GameMemory, "data/test/test-head.bmp");
 		//memory_arena WorldArena = { };
 		//GameState->WorldArena = &WorldArena;
 		InitializeArena(&GameState->WorldArena, GameMemory->PermanentStorageSize - sizeof(game_state),
@@ -93,7 +204,7 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 		 }*/
 
 		TileMap->TileSideInMeters = 1.4f;
-		TileMap->TileSideInPixels = 6;
+		TileMap->TileSideInPixels = 60;
 		TileMap->MetersToPixels = (real32) TileMap->TileSideInPixels / TileMap->TileSideInMeters;
 
 		uint32 TilesPerWidth = 23;
@@ -127,17 +238,15 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 						TileValue = 2;
 					}
 
-					if ((TileX == (TilesPerWidth - 1)) &&(!doorRight || (TileY != TilesPerHeight / 2)))
-					{
+					if ((TileX == (TilesPerWidth - 1)) && (!doorRight || (TileY != TilesPerHeight / 2))) {
 						TileValue = 2;
 					}
 
-					if ((TileY == 0) && (!doorBottom || TileX !=(TilesPerWidth / 2))) {
+					if ((TileY == 0) && (!doorBottom || TileX != (TilesPerWidth / 2))) {
 						TileValue = 2;
 					}
 
-					if ((TileY == (TilesPerHeight - 1)) &&(!doorTop || (TileX != TilesPerWidth / 2)))
-					{
+					if ((TileY == (TilesPerHeight - 1)) && (!doorTop || (TileX != TilesPerWidth / 2))) {
 						TileValue = 2;
 					}
 
@@ -156,6 +265,7 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 			} else {
 				ScreenY += 1;
 			}
+
 		}
 
 		GameState->PlayerP.AbsTileX = 6;
@@ -217,22 +327,23 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 	//printf("PlayerPos: %d,%d - %.02f,%.02f\n", GameState->PlayerP.AbsTileX,GameState->PlayerP.AbsTileY,GameState->PlayerP.TileRelX,GameState->PlayerP.TileRelY);
 
 	DrawRectangle(BackBuffer, 0.0f, 0.0f, (real32) BackBuffer->Width, (real32) BackBuffer->Height, 1.0f, 0.0f, 1.0f);
-
+	DrawBitmap(BackBuffer, 0, 0, GameState->BackDrop);
 	real32 CenterX = 0.5f * (real32) BackBuffer->Width;
 	real32 CenterY = 0.5f * (real32) BackBuffer->Height;
 
 	// Draw around the players position
-	for (int32 RelRow = -80; RelRow < 80; ++RelRow) {
-		for (int32 RelColumn = -120; RelColumn < 130; ++RelColumn) {
+	for (int32 RelRow = -8; RelRow < 8; ++RelRow) {
+		for (int32 RelColumn = -12; RelColumn < 13; ++RelColumn) {
 
 			uint32 Row = GameState->PlayerP.AbsTileY + RelRow;
 			uint32 Column = GameState->PlayerP.AbsTileX + RelColumn;
 			real32 Gray = 0.5f;
 			uint32 TileValue = GetTileValue(TileMap, Column, Row);
-			if (TileValue > 0) {
+			if (TileValue > 1) {
 				if (TileValue == 2) {
 					Gray = 1.0f;
 				}
+
 				if ((GameState->PlayerP.AbsTileX == Column) && (GameState->PlayerP.AbsTileY == Row)) {
 					Gray = 0.0f;
 				}
@@ -261,7 +372,8 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 	real32 PlayerTop = CenterY - (0.5f * PlayerHeight * TileMap->MetersToPixels);//(TileMap->TileSideInPixels * ChunkPos.RelTileY) - (GameState->PlayerP.TileRelY)
 	//- (0.5f * TileMap->MetersToPixels);
 
-	DrawRectangle(BackBuffer, PlayerLeft, PlayerTop, PlayerLeft + (TileMap->MetersToPixels * PlayerWidth),
-			PlayerTop + TileMap->MetersToPixels * PlayerHeight, 1.0f, 1.0f, 0.0f);
+	DrawBitmap(BackBuffer, PlayerLeft, PlayerTop, GameState->HeroHead);	//PlayerLeft + (TileMap->MetersToPixels * PlayerWidth),
+	//PlayerTop + TileMap->MetersToPixels * PlayerHeight, 1.0f, 1.0f, 0.0f);
+
 }
 

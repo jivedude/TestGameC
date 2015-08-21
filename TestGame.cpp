@@ -1,11 +1,19 @@
 #include <stdint.h>
 
-namespace {
 
+
+/* NOTE : 1080p -> 1920x1080 -> 19:6 Display resolutions -> 1366x768
+ *
+ * Power of 2 Textures
+ * 1920 -> 2048 = 128 Pixels of border
+ * 1080 ? 1024 + 128 = 1152 -> 72 Pixels of border
+ *
+ * 1366 -> 1024 + 512 = 1536 : 170 border pixels ?
+ * 768 -> 1024: 256 border pixels ?
+ */
 const int SCREEN_WIDTH = 1366;
 const int SCREEN_HEIGHT = 768;
 
-}
 
 #include <SDL2/SDL.h>
 #include <stdio.h>
@@ -14,6 +22,9 @@ const int SCREEN_HEIGHT = 768;
 #include <sys/stat.h>
 #include <sys/mman.h>
 #include <unistd.h>
+#include <fcntl.h>
+#include <errno.h>
+#include <string.h>
 
 #include <time.h>
 #include "GameWorld.h"
@@ -59,10 +70,10 @@ void UpdateWindow(SDL_Renderer *Renderer, sdl_offscreen_buffer *Buffer) {
 	//SDL_UpdateTexture(Buffer->Texture, 0, Buffer->Memory, SCREEN_WIDTH * 4);
 	SDL_UnlockTexture(Buffer->Texture);
 	/*SDL_Rect dstRect = {};
-	dstRect.x = 10;
-	dstRect.y = 10;
-	dstRect.h = SCREEN_HEIGHT;
-	dstRect.w = SCREEN_WIDTH;*/
+	 dstRect.x = 10;
+	 dstRect.y = 10;
+	 dstRect.h = SCREEN_HEIGHT;
+	 dstRect.w = SCREEN_WIDTH;*/
 	SDL_RenderCopy(Renderer, Buffer->Texture, 0, 0);
 
 	SDL_RenderPresent(Renderer);
@@ -122,6 +133,41 @@ static game_code loadGameLibrary() {
 	}
 	return Result;
 }
+
+DEBUG_READ_ENTIRE_FILE(DebugReadEntireFile) {
+
+	debug_read_result Result= {};
+	struct stat Stat;
+	stat(FileName,&Stat);
+	uint32 FileSize = Stat.st_size;
+	int FileD = open(FileName,O_RDONLY);
+	if (FileD != -1) {
+		Result.Contents = malloc(FileSize);
+		if (Result.Contents) {
+			uint32 BytesRead = read(FileD,Result.Contents,FileSize);
+			printf("BytesRead %d\n",BytesRead);
+			if (BytesRead>=0) {
+				printf("BytesRead %d\n",BytesRead);
+				Assert(BytesRead == FileSize);
+				Result.ContentSize = BytesRead;
+			} else {
+				//report error
+				free(Result.Contents);
+				Result.Contents =0;
+			}
+		}
+		close(FileD);
+
+	} else {
+		printf("Error opening File %d - %s\n",errno,strerror(errno));
+	}
+	return Result;
+}
+
+DEBUG_FREE_FILE_MEMORY(DebugFreeFileMemory) {
+	free(Memory);
+}
+
 
 static void ProcessKeyboardMessage(game_button_state *ButtonState, bool IsDown) {
 	ButtonState->EndedDown = IsDown;
@@ -212,6 +258,8 @@ bool HandleEvent(SDL_Event *Event, game_controller_input *KeyboardController) {
 
 int main(int argc, char** argv) {
 
+	uint32 REFRESHRATE = 60;
+	real32 WantedMSecPerFrame = (1.0f / (real32) REFRESHRATE);
 	game_code Game = loadGameLibrary();
 
 	int result = SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMECONTROLLER);
@@ -219,11 +267,12 @@ int main(int argc, char** argv) {
 		printf("SDL Init failed");
 	}
 
+
 	SDL_Window *Window;
 	Window = SDL_CreateWindow("TestGame", SDL_WINDOWPOS_CENTERED,
 	SDL_WINDOWPOS_CENTERED, SCREEN_WIDTH, SCREEN_HEIGHT, 0);
 
-	SDL_Renderer *Renderer = SDL_CreateRenderer(Window, -1, SDL_RENDERER_SOFTWARE  );
+	SDL_Renderer *Renderer = SDL_CreateRenderer(Window, -1, SDL_RENDERER_SOFTWARE);
 
 	ResizeBackBuffer(&GlobalBackbuffer, Renderer, SCREEN_WIDTH, SCREEN_HEIGHT);
 
@@ -237,6 +286,9 @@ int main(int argc, char** argv) {
 	GameMemory.PermanentStorageSize = MegaBytes((uint64 )64);
 	GameMemory.PermanentStorage = mmap(BaseAddress, MegaBytes(64), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS,
 			-1, 0);
+
+	GameMemory.DebugReadEntireFile = &DebugReadEntireFile;
+	GameMemory.DebugFreeFileMemory = &DebugFreeFileMemory;
 
 	if (!GameMemory.PermanentStorage) {
 		exit(1);
@@ -271,24 +323,37 @@ int main(int argc, char** argv) {
 		GameBuffer.Height = SCREEN_HEIGHT;
 		GameBuffer.Pitch = 4 * SCREEN_WIDTH;
 
-		uint64 EndCounter = SDL_GetPerformanceCounter();
-		uint32 Elapsed = EndCounter - LastCounter;
-		real64 MSPerFrame = (((1000.0f * (real64) Elapsed) / (real64) PerfCountFrequency));
+		Input.dtForFrame = WantedMSecPerFrame;
 
-		Input.dtForFrame = (real64) Elapsed / (real64) PerfCountFrequency;
 		//printf("dtForFrame %.04f \n",Input.dtForFrame);
 		Game.GameUpdateAndRender(&GameBuffer, &GameMemory, &Input);
-
-		uint64 Start = SDL_GetPerformanceCounter();
-		UpdateWindow(Renderer, &GlobalBackbuffer);
-		uint64 End = SDL_GetPerformanceCounter();
 
 		// We need to sleep here! for 60
 		//printf("Rendering %.04f \n",((1000.0f * (real64) (End - Start)) / (real64) PerfCountFrequency)) ;
 
+		uint64 EndCounter = SDL_GetPerformanceCounter();
+		uint32 Elapsed = EndCounter - LastCounter;
+		real32 MSPerFrame = (real32) Elapsed / (real32) PerfCountFrequency;
 
-#if 0
+		if (MSPerFrame < WantedMSecPerFrame) {
 
+			uint32 Sleep = (uint32) ((WantedMSecPerFrame - MSPerFrame) * 1000.0f * 1000.0f);
+			printf("sleeping %d - Elapsed %.04f - Wanted %.04f\n", Sleep, MSPerFrame, WantedMSecPerFrame);
+			usleep(Sleep);
+
+		} else {
+			//printf("!!!Missed FrameRate!!!");
+		}
+
+		uint64 Start = SDL_GetPerformanceCounter();
+		UpdateWindow(Renderer, &GlobalBackbuffer);
+		uint64 End = SDL_GetPerformanceCounter();
+		uint32 UpdPerf = End-Start;
+		printf("%.04f UpdPerf\n", (real32)UpdPerf / (real32) PerfCountFrequency);
+#if 1
+		EndCounter = SDL_GetPerformanceCounter();
+		Elapsed = EndCounter - LastCounter;
+		MSPerFrame = (real32) Elapsed / (real32) PerfCountFrequency;
 		real64 FPS = (real64) PerfCountFrequency / (real64) Elapsed;
 		printf("%.02f FPS - %.02fMs Elapsed\n", FPS, MSPerFrame);
 
