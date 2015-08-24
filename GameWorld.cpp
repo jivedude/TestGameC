@@ -46,7 +46,7 @@ struct /*__attribute__((__packed__))*/bitmap_header {
 
 #pragma pack(pop)
 
-static loaded_bitmap LoadBmpTexture(game_memory *GameMemory, char* BmpFileName) {
+static loaded_bitmap LoadBmpTexture(game_memory *GameMemory, const char* BmpFileName) {
 	loaded_bitmap Result = { };
 	debug_read_result BmpFile = GameMemory->DebugReadEntireFile(BmpFileName); //Thread context??
 
@@ -82,13 +82,13 @@ static loaded_bitmap LoadBmpTexture(game_memory *GameMemory, char* BmpFileName) 
 	return Result;
 }
 
-static void DrawRectangle(game_offscreen_buffer *Buffer, real32 RealMinX, real32 RealMinY, real32 RealMaxX,
-		real32 RealMaxY, real32 R, real32 G, real32 B) {
+static void DrawRectangle(game_offscreen_buffer *Buffer, v2 RealMin, v2 RealMax,
+		 real32 R, real32 G, real32 B) {
 
-	int32 MinX = RoundReal32ToInt32(RealMinX);
-	int32 MinY = RoundReal32ToInt32(RealMinY);
-	int32 MaxX = RoundReal32ToInt32(RealMaxX);
-	int32 MaxY = RoundReal32ToInt32(RealMaxY);
+	int32 MinX = RoundReal32ToInt32(RealMin.X);
+	int32 MinY = RoundReal32ToInt32(RealMin.Y);
+	int32 MaxX = RoundReal32ToInt32(RealMax.X);
+	int32 MaxY = RoundReal32ToInt32(RealMax.Y);
 
 	if (MinX < 0)
 		MinX = 0;
@@ -119,29 +119,41 @@ static void DrawRectangle(game_offscreen_buffer *Buffer, real32 RealMinX, real32
 
 }
 
-internal void DrawBitmap(game_offscreen_buffer *Buffer, real32 RealX, real32 RealY, loaded_bitmap BitMap) {
+internal void DrawBitmap(game_offscreen_buffer *Buffer, loaded_bitmap BitMap, real32 RealX, real32 RealY, int32 AlignX =
+		0, int32 AlignY = 0) {
+
+	RealX -= (real32) AlignX;
+	RealY -= (real32) AlignY;
 
 	int32 MinX = RoundReal32ToInt32(RealX);
 	int32 MinY = RoundReal32ToInt32(RealY);
 	int32 MaxX = RoundReal32ToInt32(RealX + (real32) BitMap.Width);
 	int32 MaxY = RoundReal32ToInt32(RealY + (real32) BitMap.Height);
 
-	if (MinX < 0)
+	int32 SourceOffsetX = 0;
+	if (MinX < 0) {
+		SourceOffsetX -= MinX;
 		MinX = 0;
-	if (MinY < 0)
+	}
+	int32 SourceOffsetY = 0;
+	if (MinY < 0) {
+		SourceOffsetY -= MinY;
 		MinY = 0;
+	}
 	if (MaxX > (int32) Buffer->Width)
 		MaxX = Buffer->Width;
 	if (MaxY > (int32) Buffer->Height)
 		MaxY = Buffer->Height;
 
 	uint32* SourceRow = BitMap.Pixels + BitMap.Width * (BitMap.Height - 1);
-	uint8* DestRow = (uint8*) (Buffer->Memory) + MinX * 4 + MinY * Buffer->Pitch;
+	SourceRow += -SourceOffsetY * BitMap.Width + SourceOffsetX;
 
-	for (int32 Y = 0; Y < BitMap.Height; ++Y) {
+	uint8* DestRow = (uint8*) (Buffer->Memory) + (MinX * 4) + (MinY * Buffer->Pitch);
+
+	for (int32 Y = MinY; Y < MaxY; ++Y) {
 		uint32* Dest = (uint32*) (DestRow);
 		uint32* Source = SourceRow;
-		for (int32 X = 0; X < BitMap.Width; ++X) {
+		for (int32 X = MinX; X < MaxX; ++X) {
 
 			real32 A = (real32) ((*Source >> 24) & 0xFF) / 255.0f;
 			real32 SR = (real32) ((*Source >> 16) & 0xFF);
@@ -268,10 +280,15 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 
 		}
 
-		GameState->PlayerP.AbsTileX = 6;
-		GameState->PlayerP.AbsTileY = 5;
-		GameState->PlayerP.TileRelX = 0.4f;
-		GameState->PlayerP.TileRelY = 0.4f;
+		GameState->CameraP.AbsTileX = 23 / 2;
+		GameState->CameraP.AbsTileY = 13 / 2;
+		//GameState->CameraP.Offset.X = 0.4f;
+		//GameState->CameraP.Offset.Y = 0.4f;
+
+		GameState->PlayerP.AbsTileX = 1;
+		GameState->PlayerP.AbsTileY = 3;
+		GameState->PlayerP.Offset.X = 0.0f;
+		GameState->PlayerP.Offset.Y = 0.0f;
 
 		GameMemory->IsInitialized = true;
 	}
@@ -284,36 +301,47 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 	real32 PlayerHeight = 1.4f; //meters
 	real32 PlayerWidth = 0.75f * PlayerHeight; //meters
 
-	real32 dPlayerX = 0.0f;
-	real32 dPlayerY = 0.0f;
+	v2 ddPlayer = { 0.0f, 0.0f };
+
 	if (GameInput->Controllers[0].Up.EndedDown) {
-		dPlayerY = 1.0f;
+		ddPlayer.Y = 1.0f;
 	}
 	if (GameInput->Controllers[0].Down.EndedDown) {
-		dPlayerY = -1.0f;
+		ddPlayer.Y = -1.0f;
 	}
 	if (GameInput->Controllers[0].Left.EndedDown) {
-		dPlayerX = -1.0f;
+		ddPlayer.X = -1.0f;
 	}
 	if (GameInput->Controllers[0].Right.EndedDown) {
-		dPlayerX = 1.0f;
+		ddPlayer.X = 1.0f;
 	}
-	dPlayerX *= 8.0f;
-	dPlayerY *= 8.0f;
 
+	if ((ddPlayer.X != 0.0f) && (ddPlayer.Y != 0.0f)) {
+		ddPlayer *= 0.707106781187f;
+	}
+
+	ddPlayer *= 40.0f;
+
+
+	ddPlayer += -3.0f*GameState->dPlayerP;
+
+	printf("DDPlayer :%.02f:%.02f\n",ddPlayer.X,ddPlayer.Y);
 	tile_map_position NewPlayerP = GameState->PlayerP;
 
-	NewPlayerP.TileRelX += GameInput->dtForFrame * dPlayerX;
-	NewPlayerP.TileRelY += GameInput->dtForFrame * dPlayerY;
+	NewPlayerP.Offset = (0.5f * ddPlayer *Square(GameInput->dtForFrame)+
+			             GameState->dPlayerP*GameInput->dtForFrame +
+						 NewPlayerP.Offset );
+	GameState->dPlayerP = ddPlayer*GameInput->dtForFrame + GameState->dPlayerP;
 
+	printf("Player Vel : %.02f - .%02f\n" ,GameState->dPlayerP.X ,GameState->dPlayerP.Y );
 	//TODO : first check coord for hit and then replace
 
 	NewPlayerP = RecanonicalizePosition(TileMap, NewPlayerP);
 	tile_map_position PlayerLeftP = NewPlayerP;
-	PlayerLeftP.TileRelX -= 0.5f * PlayerWidth;
+	PlayerLeftP.Offset.X -= 0.5f * PlayerWidth;
 	PlayerLeftP = RecanonicalizePosition(TileMap, PlayerLeftP);
 	tile_map_position PlayerRightP = NewPlayerP;
-	PlayerRightP.TileRelX += 0.5f * PlayerWidth;
+	PlayerRightP.Offset.X += 0.5f * PlayerWidth;
 	PlayerRightP = RecanonicalizePosition(TileMap, PlayerRightP);
 
 	bool Bottom = IsTileWorldEmpty(TileMap, NewPlayerP.AbsTileX, NewPlayerP.AbsTileY);
@@ -324,10 +352,26 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 		GameState->PlayerP = NewPlayerP;
 	}
 
-	//printf("PlayerPos: %d,%d - %.02f,%.02f\n", GameState->PlayerP.AbsTileX,GameState->PlayerP.AbsTileY,GameState->PlayerP.TileRelX,GameState->PlayerP.TileRelY);
+	tile_map_difference DiffC = SubtractMapPosition(TileMap, &GameState->PlayerP, &GameState->CameraP);
 
-	DrawRectangle(BackBuffer, 0.0f, 0.0f, (real32) BackBuffer->Width, (real32) BackBuffer->Height, 1.0f, 0.0f, 1.0f);
-	DrawBitmap(BackBuffer, 0, 0, GameState->BackDrop);
+	if (DiffC.dXY.X > (12.0f * TileMap->TileSideInMeters)) {
+		GameState->CameraP.AbsTileX += 23;
+	}
+	if (DiffC.dXY.X < (-12.0f * TileMap->TileSideInMeters)) {
+		GameState->CameraP.AbsTileX -= 23;
+	}
+
+	if (DiffC.dXY.Y > (7.0f * TileMap->TileSideInMeters)) {
+		GameState->CameraP.AbsTileY += 13;
+	}
+	if (DiffC.dXY.Y < (-7.0f * TileMap->TileSideInMeters)) {
+		GameState->CameraP.AbsTileY -= 13;
+	}
+
+	//printf("PlayerPos: %d,%d - %.02f,%.02f\n", GameState->PlayerP.AbsTileX,GameState->PlayerP.AbsTileY,GameState->PlayerP.OffsetX,GameState->PlayerP.OffsetY);
+
+	DrawRectangle(BackBuffer, v2{0.0f, 0.0f}, v2{(real32) BackBuffer->Width, (real32) BackBuffer->Height}, 1.0f, 0.0f, 1.0f);
+	DrawBitmap(BackBuffer, GameState->BackDrop, 0, 0);
 	real32 CenterX = 0.5f * (real32) BackBuffer->Width;
 	real32 CenterY = 0.5f * (real32) BackBuffer->Height;
 
@@ -335,8 +379,8 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 	for (int32 RelRow = -8; RelRow < 8; ++RelRow) {
 		for (int32 RelColumn = -12; RelColumn < 13; ++RelColumn) {
 
-			uint32 Row = GameState->PlayerP.AbsTileY + RelRow;
-			uint32 Column = GameState->PlayerP.AbsTileX + RelColumn;
+			uint32 Row = GameState->CameraP.AbsTileY + RelRow;
+			uint32 Column = GameState->CameraP.AbsTileX + RelColumn;
 			real32 Gray = 0.5f;
 			uint32 TileValue = GetTileValue(TileMap, Column, Row);
 			if (TileValue > 1) {
@@ -344,35 +388,44 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 					Gray = 1.0f;
 				}
 
-				if ((GameState->PlayerP.AbsTileX == Column) && (GameState->PlayerP.AbsTileY == Row)) {
+				if ((GameState->CameraP.AbsTileX == Column) && (GameState->CameraP.AbsTileY == Row)) {
 					Gray = 0.0f;
 				}
 
-				real32 CenX = CenterX - TileMap->MetersToPixels * GameState->PlayerP.TileRelX
-						+ ((real32) RelColumn) * TileMap->TileSideInPixels;
-				real32 CenY = CenterY + TileMap->MetersToPixels * GameState->PlayerP.TileRelY
-						- ((real32) RelRow) * TileMap->TileSideInPixels;
 
-				real32 MinX = CenX - 0.5f * TileMap->TileSideInPixels;
-				real32 MinY = CenY - 0.5f * TileMap->TileSideInPixels;
-				real32 MaxX = CenX + 0.5f * TileMap->TileSideInPixels;
-				real32 MaxY = CenY + 0.5f * TileMap->TileSideInPixels;
+				v2 TileSide = {0.5f * TileMap->TileSideInPixels , 0.5f * TileMap->TileSideInPixels};
 
-				DrawRectangle(BackBuffer, MinX, MinY, MaxX, MaxY, Gray, Gray, Gray);
+				v2 Cen = {CenterX - TileMap->MetersToPixels * GameState->CameraP.Offset.X
+						+ ((real32) RelColumn) * TileMap->TileSideInPixels,
+						  CenterY + TileMap->MetersToPixels * GameState->CameraP.Offset.Y
+						- ((real32) RelRow) * TileMap->TileSideInPixels };
+
+				v2 Min = Cen - TileSide;
+				v2 Max = Cen + TileSide;
+
+				DrawRectangle(BackBuffer, Min, Max, Gray, Gray, Gray);
 			}
 
 		}
 	}
 
-	//draw player on correct position
-	//tile_chunk_position ChunkPos = GetTileChunkPos(TileMap, GameState->PlayerP.AbsTileX, GameState->PlayerP.AbsTileY);
+	tile_map_difference Diff = SubtractMapPosition(TileMap, &GameState->PlayerP, &GameState->CameraP);
 
-	real32 PlayerLeft = CenterX - (0.5f * (PlayerWidth * TileMap->MetersToPixels)); //TileMap->TileSideInPixels * ChunkPos.RelTileX + GameState->PlayerP.TileRelX
-	//- 0.5f * TileMap->MetersToPixels;
-	real32 PlayerTop = CenterY - (0.5f * PlayerHeight * TileMap->MetersToPixels);//(TileMap->TileSideInPixels * ChunkPos.RelTileY) - (GameState->PlayerP.TileRelY)
-	//- (0.5f * TileMap->MetersToPixels);
+	real32 PlayerGroundX = CenterX + TileMap->MetersToPixels * Diff.dXY.X;
+	real32 PlayerGroundY = CenterY - TileMap->MetersToPixels * Diff.dXY.Y;
 
-	DrawBitmap(BackBuffer, PlayerLeft, PlayerTop, GameState->HeroHead);	//PlayerLeft + (TileMap->MetersToPixels * PlayerWidth),
+	v2 PlayerLeftTop =  {PlayerGroundX - (0.5f * (PlayerWidth * TileMap->MetersToPixels)),
+							PlayerGroundY - (0.5f * PlayerHeight * TileMap->MetersToPixels) };
+
+	v2 PlayerWidthHeight = {PlayerWidth, PlayerHeight};
+	DrawRectangle(BackBuffer, PlayerLeftTop, PlayerLeftTop + TileMap->MetersToPixels * PlayerWidthHeight
+							, 1.0f, 1.0f, 0.0f);
+
+	int32 AlignX = 66;
+	int32 AlignY = 82;
+	DrawBitmap(BackBuffer, GameState->HeroHead, PlayerGroundX, PlayerGroundY, AlignX, AlignY);
+
+	//PlayerLeft + (TileMap->MetersToPixels * PlayerWidth),
 	//PlayerTop + TileMap->MetersToPixels * PlayerHeight, 1.0f, 1.0f, 0.0f);
 
 }

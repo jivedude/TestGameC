@@ -15,8 +15,11 @@ struct tile_map_position {
 	uint32 AbsTileY;
 
 	//Note: Offset from the center of a tile
-	real32 TileRelX;
-	real32 TileRelY;
+	v2 Offset;
+};
+
+struct tile_map_difference {
+	v2 dXY;
 };
 
 //Location inside a TileChunk

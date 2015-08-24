@@ -1,6 +1,18 @@
 #include "GameWorld.h"
 #include "GameWorld_tiles.h"
 
+internal tile_map_difference SubtractMapPosition(tile_map *TileMap, tile_map_position *A,tile_map_position *B) {
+
+	tile_map_difference Result = {};
+
+	v2 dTileXY = {(real32)A->AbsTileX - (real32)B->AbsTileX,  (real32)A->AbsTileY - (real32)B->AbsTileY};
+
+	Result.dXY = TileMap->TileSideInMeters * dTileXY + (A->Offset - B->Offset);
+
+	return Result;
+
+}
+
 inline tile_chunk_position GetTileChunkPos(tile_map *TileMap, uint32 AbsTileX, uint32 AbsTileY) {
 	tile_chunk_position Result = { };
 
@@ -84,7 +96,7 @@ internal void SetTileValue(memory_arena *Arena, tile_map *TileMap, uint32 AbsTil
 
 inline void
 RecanonicalizeCoord(tile_map *TileMap, uint32 *Tile, real32 *TileRel) {
-	int32 Offset = RoundReal32ToInt32(((real32)*TileRel) / ((real32)TileMap->TileSideInMeters)) ; //round pushes about half over
+	int32 Offset = RoundReal32ToInt32(*TileRel / TileMap->TileSideInMeters) ; //round pushes about half over
 	*Tile+=Offset;
 	*TileRel -= Offset*TileMap->TileSideInMeters; //TODO: Watch out for rounding errors!!
 
@@ -96,7 +108,7 @@ internal tile_map_position RecanonicalizePosition(tile_map *TileMap,tile_map_pos
 
 	tile_map_position Result = TilePosition;
 
-	RecanonicalizeCoord(TileMap,&Result.AbsTileX,&Result.TileRelX);
-	RecanonicalizeCoord(TileMap,&Result.AbsTileY,&Result.TileRelY);
+	RecanonicalizeCoord(TileMap,&Result.AbsTileX,&Result.Offset.X);
+	RecanonicalizeCoord(TileMap,&Result.AbsTileY,&Result.Offset.Y);
 	return Result;
 }

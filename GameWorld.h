@@ -29,6 +29,7 @@ typedef float real32;
 typedef double real64;
 
 #include "GameWorld_intrinsics.h"
+#include "GameWorld_math.h"
 #include "GameWorld_tiles.h"
 
 
@@ -42,7 +43,7 @@ struct debug_read_result {
 	uint32 ContentSize;
 	void* Contents;
 };
-#define DEBUG_READ_ENTIRE_FILE(name) debug_read_result name(char* FileName)
+#define DEBUG_READ_ENTIRE_FILE(name) debug_read_result name(const char* FileName)
 typedef DEBUG_READ_ENTIRE_FILE(debug_platform_read_entire_file);
 
 //void* DebugReadEntireFile(const char* FileName) ;
@@ -114,11 +115,15 @@ struct loaded_bitmap {
 struct game_state {
 
 	memory_arena WorldArena;
+
+	tile_map_position CameraP;
 	tile_map_position PlayerP;
+	v2 dPlayerP; //Velocity of Player
+
 	world *World;
 
 	loaded_bitmap BackDrop;
-	loaded_bitmap HeroHead;
+	loaded_bitmap HeroHead; //we need more images here, use the heromade assets?
 };
 
 struct game_memory {

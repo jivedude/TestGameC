@@ -41,6 +41,8 @@ struct sdl_offscreen_buffer {
 #define TeraBytes(Value) (GigaBytes(Value) * 1024)
 
 static sdl_offscreen_buffer GlobalBackbuffer;
+static SDL_Window *Window;
+
 
 void ResizeBackBuffer(sdl_offscreen_buffer *Buffer, SDL_Renderer *Renderer, uint32 Width, uint32 Height) {
 
@@ -174,6 +176,17 @@ static void ProcessKeyboardMessage(game_button_state *ButtonState, bool IsDown) 
 	ButtonState->HalfTransitionCount = 0; // if we need this, we need two input controllers - old to new and reset HalfTransitionCount to 0
 }
 
+
+internal void ToggleFullScreen(SDL_Window *Window) {
+	uint32 Flags = SDL_GetWindowFlags(Window);
+	if (Flags & SDL_WINDOW_FULLSCREEN_DESKTOP == SDL_WINDOW_FULLSCREEN_DESKTOP) {
+		SDL_SetWindowFullscreen(Window, 0);
+	} else {
+		SDL_SetWindowFullscreen(Window, SDL_WINDOW_FULLSCREEN_DESKTOP);
+	}
+
+}
+
 bool HandleEvent(SDL_Event *Event, game_controller_input *KeyboardController) {
 	bool ShouldQuit = false;
 
@@ -224,12 +237,18 @@ bool HandleEvent(SDL_Event *Event, game_controller_input *KeyboardController) {
 				printf("\n");
 			} else if (KeyCode == SDLK_SPACE) {
 			}
+			if (IsDown) {
+				bool AltKeyWasDown = (Event->key.keysym.mod & KMOD_ALT);
+				if (KeyCode == SDLK_F4 && AltKeyWasDown) {
+					ShouldQuit = true;
+				}
+				if (KeyCode == SDLK_RETURN && AltKeyWasDown) {
+					ToggleFullScreen(Window);
+				}
+			}
 		}
 
-		bool AltKeyWasDown = (Event->key.keysym.mod & KMOD_ALT);
-		if (KeyCode == SDLK_F4 && AltKeyWasDown) {
-			ShouldQuit = true;
-		}
+
 
 	}
 		break;
@@ -256,6 +275,7 @@ bool HandleEvent(SDL_Event *Event, game_controller_input *KeyboardController) {
 	return (ShouldQuit);
 }
 
+
 int main(int argc, char** argv) {
 
 	uint32 REFRESHRATE = 60;
@@ -268,10 +288,11 @@ int main(int argc, char** argv) {
 	}
 
 
-	SDL_Window *Window;
-	Window = SDL_CreateWindow("TestGame", SDL_WINDOWPOS_CENTERED,
-	SDL_WINDOWPOS_CENTERED, SCREEN_WIDTH, SCREEN_HEIGHT, 0);
 
+	Window = SDL_CreateWindow("TestGame", SDL_WINDOWPOS_CENTERED,
+	SDL_WINDOWPOS_CENTERED, SCREEN_WIDTH, SCREEN_HEIGHT, 0 ); //SDL_WINDOW_FULLSCREEN
+
+	SDL_ShowCursor(SDL_ENABLE); //DEbug show cursor oterwise disable
 	SDL_Renderer *Renderer = SDL_CreateRenderer(Window, -1, SDL_RENDERER_SOFTWARE);
 
 	ResizeBackBuffer(&GlobalBackbuffer, Renderer, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -349,8 +370,9 @@ int main(int argc, char** argv) {
 		UpdateWindow(Renderer, &GlobalBackbuffer);
 		uint64 End = SDL_GetPerformanceCounter();
 		uint32 UpdPerf = End-Start;
+#if 0
 		printf("%.04f UpdPerf\n", (real32)UpdPerf / (real32) PerfCountFrequency);
-#if 1
+
 		EndCounter = SDL_GetPerformanceCounter();
 		Elapsed = EndCounter - LastCounter;
 		MSPerFrame = (real32) Elapsed / (real32) PerfCountFrequency;
