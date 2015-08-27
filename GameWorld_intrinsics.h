@@ -16,7 +16,15 @@ inline int32 RoundReal32ToInt32(real32 Real) {
 	return Result;
 }
 
+inline int32 CeilReal32ToInt32(real32 Real) {
+	int32 Result = ceilf(Real);
+	return Result;
+}
 
+inline real32 SquareRoot(real32 Value) {
+	real32 Result = sqrtf(Value);
+	return Result;
+}
 
 
 #endif /* GAMEWORLD_INTRINSICS_H_ */

@@ -47,6 +47,8 @@ inline uint32 GetTileValue(tile_map *TileMap, tile_chunk *TileChunk, uint32 Test
 	return Result;
 }
 
+
+
 inline uint32 SetTileValue(tile_map *TileMap, tile_chunk *TileChunk, uint32 TestTileX, uint32 TestTileY,uint32 Value) {
 	uint32 Result = 0;
 	if (TileChunk && TileChunk->Tiles) {
@@ -66,14 +68,22 @@ inline uint32 GetTileValue(tile_map *TileMap, uint32 AbsTileX, uint32 AbsTileY) 
 
 }
 
+inline uint32 GetTileValue(tile_map *TileMap,tile_map_position TilePos) {
+	return GetTileValue(TileMap,TilePos.AbsTileX,TilePos.AbsTileY);
+}
+
+inline bool32 IsTileValueEmpty(uint32 TileValue) {
+	return (TileValue==1);
+}
+
 internal bool IsTileWorldEmpty(tile_map *TileMap, uint32 AbsTileX, uint32 AbsTileY) {
 
 	tile_chunk_position ChunkPos = GetTileChunkPos(TileMap, AbsTileX, AbsTileY);
 	tile_chunk *TileChunk = GetTileChunk(TileMap, ChunkPos.TileChunkX, ChunkPos.TileChunkY);
 
 	uint32 TileValue = GetTileValue(TileMap, TileChunk, ChunkPos.RelTileX, ChunkPos.RelTileY);
-	bool IsEmpty = (TileValue==1);
-	return IsEmpty;
+
+	return IsTileValueEmpty(TileValue);
 
 }
 
@@ -110,5 +120,13 @@ internal tile_map_position RecanonicalizePosition(tile_map *TileMap,tile_map_pos
 
 	RecanonicalizeCoord(TileMap,&Result.AbsTileX,&Result.Offset.X);
 	RecanonicalizeCoord(TileMap,&Result.AbsTileY,&Result.Offset.Y);
+	return Result;
+}
+
+
+inline tile_map_position Offset(tile_map *TileMap, tile_map_position CurrentPos,v2 Delta) {
+	tile_map_position Result = CurrentPos;
+	Result.Offset += Delta;
+	Result = RecanonicalizePosition(TileMap,Result);
 	return Result;
 }

@@ -15,8 +15,9 @@ struct tile_map_position {
 	uint32 AbsTileY;
 
 	//Note: Offset from the center of a tile
-	v2 Offset;
+	v2 Offset; // We should create this as a private member with operator for doing the calc of offset
 };
+
 
 struct tile_map_difference {
 	v2 dXY;
@@ -50,5 +51,7 @@ struct tile_map {
 
 	tile_chunk *TileChunks;
 };
+
+
 
 #endif /* GAMEWORLD_TILES_H_ */

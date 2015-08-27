@@ -82,8 +82,7 @@ static loaded_bitmap LoadBmpTexture(game_memory *GameMemory, const char* BmpFile
 	return Result;
 }
 
-static void DrawRectangle(game_offscreen_buffer *Buffer, v2 RealMin, v2 RealMax,
-		 real32 R, real32 G, real32 B) {
+static void DrawRectangle(game_offscreen_buffer *Buffer, v2 RealMin, v2 RealMax, real32 R, real32 G, real32 B) {
 
 	int32 MinX = RoundReal32ToInt32(RealMin.X);
 	int32 MinY = RoundReal32ToInt32(RealMin.Y);
@@ -177,6 +176,133 @@ internal void DrawBitmap(game_offscreen_buffer *Buffer, loaded_bitmap BitMap, re
 	}
 }
 
+internal bool32 TestWall(real32 WallX, real32 RelX, real32 RelY, real32 PlayerDeltaX, real32 PlayerDeltaY, real32 *tMin,
+		real32 MinY, real32 MaxY) {
+	real32 tEpsilon = 0.0001f;
+	if (PlayerDeltaX != 0.0f) {
+		real32 tResult = (WallX - RelX) / PlayerDeltaX;
+		real32 Y = RelY + tResult * PlayerDeltaY;
+		if ((tResult > 0) && (*tMin > tResult)) {
+			if ((Y >= MinY) && (Y <= MaxY)) {
+				*tMin = Maximum(0.0f, tResult - tEpsilon);
+				return true;
+			}
+		}
+	}
+	return false;
+}
+//velocity
+internal void MovePlayer(game_state* GameState, entity *Entity, real32 dt, v2 ddP) {
+
+	tile_map *TileMap = GameState->World->TileMap;
+
+	real32 ddPLength = LengthSq(ddP);
+	if (ddPLength > 1.0f) {
+		ddP *= (1.0f / SquareRoot(ddPLength));
+	}
+
+	ddP *= 40.0f;
+	ddP += -3.0f * Entity->dP;
+	//printf("ddP :%.02f:%.02f\n", ddP.X, ddP.Y);
+
+	tile_map_position OldPlayerP = Entity->P;
+	tile_map_position NewPlayerP = OldPlayerP;
+	v2 PlayerDelta = (0.5f * ddP * Square(dt) + Entity->dP * dt);
+	NewPlayerP.Offset += PlayerDelta;
+
+	Entity->dP = ddP * dt + Entity->dP;
+	//printf("Player Vel : %.02f - .%02f\n", Entity->dP.X, Entity->dP.Y);
+	//TODO : first check coord for hit and then replace
+
+	NewPlayerP = RecanonicalizePosition(TileMap, NewPlayerP);
+	//tile_map_position PlayerLeftP = NewPlayerP;
+
+#if 0 //old collision detection
+	PlayerLeftP.Offset.X -= 0.5f * Entity->Width;
+	PlayerLeftP = RecanonicalizePosition(TileMap, PlayerLeftP);
+	tile_map_position PlayerRightP = NewPlayerP;
+	PlayerRightP.Offset.X += 0.5f * Entity->Width;
+	PlayerRightP = RecanonicalizePosition(TileMap, PlayerRightP);
+
+	bool32 Bottom = IsTileWorldEmpty(TileMap, NewPlayerP.AbsTileX, NewPlayerP.AbsTileY);
+	bool32 Left = IsTileWorldEmpty(TileMap, PlayerLeftP.AbsTileX, PlayerLeftP.AbsTileY);
+	bool32 Right = IsTileWorldEmpty(TileMap, PlayerRightP.AbsTileX, PlayerRightP.AbsTileY);
+	if (Bottom && Left && Right) {
+		Entity->P = NewPlayerP;
+	} else {
+		v2 r = {0, 1}; // walls are {1,0} {-1,0} ....
+		Entity->dP = Entity->dP - 1 * Inner(Entity->dP, r) * r;// 1 X for gliding on wall, 2 x for bouncing of wall
+	}
+#else
+	uint32 MinTileX = Minimum(OldPlayerP.AbsTileX, NewPlayerP.AbsTileX);
+	uint32 MinTileY = Minimum(OldPlayerP.AbsTileY, NewPlayerP.AbsTileY);
+	uint32 MaxTileX = Maximum(OldPlayerP.AbsTileX, NewPlayerP.AbsTileX);
+	uint32 MaxTileY = Maximum(OldPlayerP.AbsTileY, NewPlayerP.AbsTileY);
+
+	int32 EntityTileWidth = CeilReal32ToInt32(Entity->Width * TileMap->TileSideInMeters);
+	int32 EntityTileHeight = CeilReal32ToInt32(Entity->Height * TileMap->TileSideInMeters);
+
+	MinTileX -= EntityTileWidth;
+	MinTileY -= EntityTileHeight;
+	MaxTileX += EntityTileWidth;
+	MaxTileY += EntityTileHeight;
+
+	real32 tRemaining = 1.0f;
+	for (uint32 Iterations = 0; Iterations < 4 && tRemaining > 0.0f; Iterations++) {
+
+		real32 tMin = tRemaining;
+		v2 WallNormal = { };
+		for (uint32 AbsTileY = MinTileY; AbsTileY != MaxTileY; ++AbsTileY) {
+			for (uint32 AbsTileX = MinTileX; AbsTileX != MaxTileX; ++AbsTileX) {
+
+				tile_map_position TestTileP = { AbsTileX, AbsTileY };
+				uint32 TileValue = GetTileValue(TileMap, TestTileP);
+				if (!IsTileValueEmpty(TileValue)) {
+
+					real32 DiameterW = TileMap->TileSideInMeters + Entity->Width;
+					real32 DiameterH = TileMap->TileSideInMeters + Entity->Height;
+
+					v2 MinCorner = -0.5f * v2 { DiameterW, DiameterH };
+					v2 MaxCorner = 0.5f * v2 { DiameterW, DiameterH };
+
+					tile_map_difference RelOldPlayerP = SubtractMapPosition(TileMap, &OldPlayerP, &TestTileP);
+					v2 Rel = RelOldPlayerP.dXY;
+
+					//Note: Test all four wall and take the minimum t
+
+					if (TestWall(MinCorner.X, Rel.X, Rel.Y, PlayerDelta.X, PlayerDelta.Y, &tMin, MinCorner.Y,
+							MaxCorner.Y)) { //Test against LeftWall
+						WallNormal = {-1.0f,0.0f};
+					}
+
+					if (TestWall(MaxCorner.X, Rel.X, Rel.Y, PlayerDelta.X, PlayerDelta.Y, &tMin, MinCorner.Y,
+							MaxCorner.Y)) { //Test against RightWall
+						WallNormal = {1.0f,0.0f};
+					}
+					if (TestWall(MinCorner.Y, Rel.Y, Rel.X, PlayerDelta.Y, PlayerDelta.X, &tMin, MinCorner.X,
+							MaxCorner.X)) { //Test against TopWall
+						WallNormal = {0.0f,-1.0f};
+					}
+					if (TestWall(MaxCorner.Y, Rel.Y, Rel.X, PlayerDelta.Y, PlayerDelta.X, &tMin, MinCorner.X,
+							MaxCorner.X)) { //Test against BottomWall
+						WallNormal = {0.0f,1.0f};
+					}
+				}
+			}
+		}
+
+		Entity->P = Offset(TileMap,Entity->P, tMin * PlayerDelta);
+		Entity->dP = Entity->dP - 1 * Inner(Entity->dP, WallNormal) * WallNormal;
+		PlayerDelta = PlayerDelta- 1 * Inner(PlayerDelta, WallNormal) * WallNormal;
+		tRemaining -= tMin;
+
+	}
+
+
+#endif
+
+}
+
 extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 
 	game_state *GameState = (game_state*) GameMemory->PermanentStorage;
@@ -208,12 +334,6 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 		TileMap->TileChunks = PushArray(&GameState->WorldArena, TileMap->TileChunkCountX* TileMap->TileChunkCountY,
 				tile_chunk);
 
-		/*for (uint32 Y = 0; Y < TileMap->TileChunkCountY; ++Y) {
-		 for (uint32 X = 0; X < TileMap->TileChunkCountX; ++X) {
-		 TileMap->TileChunks[Y * TileMap->TileChunkCountX + X].Tiles = PushArray(&GameState->WorldArena,
-		 TileMap->ChunkDim*TileMap->ChunkDim, uint32);
-		 }
-		 }*/
 
 		TileMap->TileSideInMeters = 1.4f;
 		TileMap->TileSideInPixels = 60;
@@ -282,13 +402,15 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 
 		GameState->CameraP.AbsTileX = 23 / 2;
 		GameState->CameraP.AbsTileY = 13 / 2;
-		//GameState->CameraP.Offset.X = 0.4f;
-		//GameState->CameraP.Offset.Y = 0.4f;
 
-		GameState->PlayerP.AbsTileX = 1;
-		GameState->PlayerP.AbsTileY = 3;
-		GameState->PlayerP.Offset.X = 0.0f;
-		GameState->PlayerP.Offset.Y = 0.0f;
+		entity Entity = { }; //Multiple players and/or monsters
+		GameState->Player = Entity;
+		GameState->Player.P.AbsTileX = 1;
+		GameState->Player.P.AbsTileY = 3;
+		GameState->Player.P.Offset.X = 0.0f;
+		GameState->Player.P.Offset.Y = 0.0f;
+		GameState->Player.Height = 0.75f; //meters
+		GameState->Player.Width = 0.75f; //meters
 
 		GameMemory->IsInitialized = true;
 	}
@@ -297,9 +419,6 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 	tile_map *TileMap = World->TileMap;
 
 	//playerpos
-
-	real32 PlayerHeight = 1.4f; //meters
-	real32 PlayerWidth = 0.75f * PlayerHeight; //meters
 
 	v2 ddPlayer = { 0.0f, 0.0f };
 
@@ -316,43 +435,9 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 		ddPlayer.X = 1.0f;
 	}
 
-	if ((ddPlayer.X != 0.0f) && (ddPlayer.Y != 0.0f)) {
-		ddPlayer *= 0.707106781187f;
-	}
+	MovePlayer(GameState, &GameState->Player, GameInput->dtForFrame, ddPlayer);
 
-	ddPlayer *= 40.0f;
-
-
-	ddPlayer += -3.0f*GameState->dPlayerP;
-
-	printf("DDPlayer :%.02f:%.02f\n",ddPlayer.X,ddPlayer.Y);
-	tile_map_position NewPlayerP = GameState->PlayerP;
-
-	NewPlayerP.Offset = (0.5f * ddPlayer *Square(GameInput->dtForFrame)+
-			             GameState->dPlayerP*GameInput->dtForFrame +
-						 NewPlayerP.Offset );
-	GameState->dPlayerP = ddPlayer*GameInput->dtForFrame + GameState->dPlayerP;
-
-	printf("Player Vel : %.02f - .%02f\n" ,GameState->dPlayerP.X ,GameState->dPlayerP.Y );
-	//TODO : first check coord for hit and then replace
-
-	NewPlayerP = RecanonicalizePosition(TileMap, NewPlayerP);
-	tile_map_position PlayerLeftP = NewPlayerP;
-	PlayerLeftP.Offset.X -= 0.5f * PlayerWidth;
-	PlayerLeftP = RecanonicalizePosition(TileMap, PlayerLeftP);
-	tile_map_position PlayerRightP = NewPlayerP;
-	PlayerRightP.Offset.X += 0.5f * PlayerWidth;
-	PlayerRightP = RecanonicalizePosition(TileMap, PlayerRightP);
-
-	bool Bottom = IsTileWorldEmpty(TileMap, NewPlayerP.AbsTileX, NewPlayerP.AbsTileY);
-	bool Left = IsTileWorldEmpty(TileMap, PlayerLeftP.AbsTileX, PlayerLeftP.AbsTileY);
-	bool Right = IsTileWorldEmpty(TileMap, PlayerRightP.AbsTileX, PlayerRightP.AbsTileY);
-
-	if (Bottom && Left && Right) {
-		GameState->PlayerP = NewPlayerP;
-	}
-
-	tile_map_difference DiffC = SubtractMapPosition(TileMap, &GameState->PlayerP, &GameState->CameraP);
+	tile_map_difference DiffC = SubtractMapPosition(TileMap, &GameState->Player.P, &GameState->CameraP);
 
 	if (DiffC.dXY.X > (12.0f * TileMap->TileSideInMeters)) {
 		GameState->CameraP.AbsTileX += 23;
@@ -370,7 +455,8 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 
 	//printf("PlayerPos: %d,%d - %.02f,%.02f\n", GameState->PlayerP.AbsTileX,GameState->PlayerP.AbsTileY,GameState->PlayerP.OffsetX,GameState->PlayerP.OffsetY);
 
-	DrawRectangle(BackBuffer, v2{0.0f, 0.0f}, v2{(real32) BackBuffer->Width, (real32) BackBuffer->Height}, 1.0f, 0.0f, 1.0f);
+	DrawRectangle(BackBuffer, v2 { 0.0f, 0.0f }, v2 { (real32) BackBuffer->Width, (real32) BackBuffer->Height }, 1.0f,
+			0.0f, 1.0f);
 	DrawBitmap(BackBuffer, GameState->BackDrop, 0, 0);
 	real32 CenterX = 0.5f * (real32) BackBuffer->Width;
 	real32 CenterY = 0.5f * (real32) BackBuffer->Height;
@@ -392,12 +478,11 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 					Gray = 0.0f;
 				}
 
+				v2 TileSide = { 0.5f * TileMap->TileSideInPixels, 0.5f * TileMap->TileSideInPixels };
 
-				v2 TileSide = {0.5f * TileMap->TileSideInPixels , 0.5f * TileMap->TileSideInPixels};
-
-				v2 Cen = {CenterX - TileMap->MetersToPixels * GameState->CameraP.Offset.X
-						+ ((real32) RelColumn) * TileMap->TileSideInPixels,
-						  CenterY + TileMap->MetersToPixels * GameState->CameraP.Offset.Y
+				v2 Cen = { CenterX - TileMap->MetersToPixels * GameState->CameraP.Offset.X
+						+ ((real32) RelColumn) * TileMap->TileSideInPixels, CenterY
+						+ TileMap->MetersToPixels * GameState->CameraP.Offset.Y
 						- ((real32) RelRow) * TileMap->TileSideInPixels };
 
 				v2 Min = Cen - TileSide;
@@ -409,24 +494,21 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 		}
 	}
 
-	tile_map_difference Diff = SubtractMapPosition(TileMap, &GameState->PlayerP, &GameState->CameraP);
+	tile_map_difference Diff = SubtractMapPosition(TileMap, &GameState->Player.P, &GameState->CameraP);
 
 	real32 PlayerGroundX = CenterX + TileMap->MetersToPixels * Diff.dXY.X;
 	real32 PlayerGroundY = CenterY - TileMap->MetersToPixels * Diff.dXY.Y;
 
-	v2 PlayerLeftTop =  {PlayerGroundX - (0.5f * (PlayerWidth * TileMap->MetersToPixels)),
-							PlayerGroundY - (0.5f * PlayerHeight * TileMap->MetersToPixels) };
+	v2 PlayerLeftTop = { PlayerGroundX - (0.5f * (GameState->Player.Width * TileMap->MetersToPixels)), PlayerGroundY
+			- (0.5f * GameState->Player.Height * TileMap->MetersToPixels) };
 
-	v2 PlayerWidthHeight = {PlayerWidth, PlayerHeight};
-	DrawRectangle(BackBuffer, PlayerLeftTop, PlayerLeftTop + TileMap->MetersToPixels * PlayerWidthHeight
-							, 1.0f, 1.0f, 0.0f);
+	v2 PlayerWidthHeight = { GameState->Player.Width, GameState->Player.Height };
+	DrawRectangle(BackBuffer, PlayerLeftTop, PlayerLeftTop + TileMap->MetersToPixels * PlayerWidthHeight, 1.0f, 1.0f,
+			0.0f);
 
 	int32 AlignX = 66;
-	int32 AlignY = 82;
+	int32 AlignY = 112;
 	DrawBitmap(BackBuffer, GameState->HeroHead, PlayerGroundX, PlayerGroundY, AlignX, AlignY);
-
-	//PlayerLeft + (TileMap->MetersToPixels * PlayerWidth),
-	//PlayerTop + TileMap->MetersToPixels * PlayerHeight, 1.0f, 1.0f, 0.0f);
 
 }
 

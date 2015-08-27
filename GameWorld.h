@@ -27,12 +27,14 @@ typedef int32_t int32;
 typedef int64_t int64;
 typedef float real32;
 typedef double real64;
+typedef int32 bool32;
 
 #include "GameWorld_intrinsics.h"
 #include "GameWorld_math.h"
 #include "GameWorld_tiles.h"
 
-
+#define Minimum(A,B) (A < B ? A :B)
+#define Maximum(A,B) (A > B ? A :B)
 //#if DEBUG
 //	#define Assert(Test) (if (!Test) {*0 = 0})
 //#else
@@ -112,13 +114,22 @@ struct loaded_bitmap {
 	uint32* Pixels;
 };
 
+struct entity {
+	tile_map_position P; //or Position
+	v2 dP; //Velocity of Player Position
+
+	real32 Width;
+	real32 Height;
+};
+
 struct game_state {
 
 	memory_arena WorldArena;
 
+	entity Player; // Multiple players? Monsters ?
+
+
 	tile_map_position CameraP;
-	tile_map_position PlayerP;
-	v2 dPlayerP; //Velocity of Player
 
 	world *World;
 
@@ -136,9 +147,6 @@ struct game_memory {
 	debug_platform_free_file_memory *DebugFreeFileMemory;
 
 };
-
-
-
 
 
 
