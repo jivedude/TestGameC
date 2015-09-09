@@ -26,5 +26,10 @@ inline real32 SquareRoot(real32 Value) {
 	return Result;
 }
 
+inline real32 Sin(real32 Value) {
+	real32 Result = sinf(Value);
+	return Result;
+}
+
 
 #endif /* GAMEWORLD_INTRINSICS_H_ */

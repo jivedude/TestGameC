@@ -61,7 +61,7 @@
 						</toolChain>
 					</folderInfo>
 					<sourceEntries>
-						<entry excluding="GameWorld_tiles.cpp|GameWorld.cpp" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name=""/>
+						<entry excluding="GameWorld_sim_region.cpp|GameWorld_entity.cpp|GameWorld.sim_region.cpp|GameWorld_world.cpp|GameWorld_tiles.cpp|GameWorld.cpp" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name=""/>
 					</sourceEntries>
 				</configuration>
 			</storageModule>
@@ -113,7 +113,7 @@
 						</toolChain>
 					</folderInfo>
 					<sourceEntries>
-						<entry excluding="GameWorld_tiles.cpp|GameWorld.cpp" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name=""/>
+						<entry excluding="GameWorld_sim_region.cpp|GameWorld_entity.cpp|GameWorld.sim_region.cpp|GameWorld_world.cpp|GameWorld_tiles.cpp|GameWorld.cpp" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name=""/>
 					</sourceEntries>
 				</configuration>
 			</storageModule>
@@ -142,7 +142,7 @@
 					<folderInfo id="cdt.managedbuild.config.gnu.so.debug.668183664.855777466." name="/" resourcePath="">
 						<toolChain id="cdt.managedbuild.toolchain.gnu.so.debug.585924464" name="Linux GCC" superClass="cdt.managedbuild.toolchain.gnu.so.debug">
 							<targetPlatform id="cdt.managedbuild.target.gnu.platform.so.debug.2000874170" name="Debug Platform" superClass="cdt.managedbuild.target.gnu.platform.so.debug"/>
-							<builder buildPath="${workspace_loc:/TestGameC}/Debug" id="cdt.managedbuild.target.gnu.builder.so.debug.817145608" incrementalBuildTarget="all" keepEnvironmentInBuildfile="false" managedBuildOn="true" name="Gnu Make Builder" superClass="cdt.managedbuild.target.gnu.builder.so.debug"/>
+							<builder buildPath="${workspace_loc:/TestGameC}/GameWorld-Debug" id="cdt.managedbuild.target.gnu.builder.so.debug.817145608" incrementalBuildTarget="clean all" keepEnvironmentInBuildfile="false" managedBuildOn="true" name="Gnu Make Builder" superClass="cdt.managedbuild.target.gnu.builder.so.debug"/>
 							<tool id="cdt.managedbuild.tool.gnu.archiver.base.141991608" name="GCC Archiver" superClass="cdt.managedbuild.tool.gnu.archiver.base"/>
 							<tool id="cdt.managedbuild.tool.gnu.cpp.compiler.so.debug.392933684" name="GCC C++ Compiler" superClass="cdt.managedbuild.tool.gnu.cpp.compiler.so.debug">
 								<option id="gnu.cpp.compiler.so.debug.option.optimization.level.727760965" name="Optimization Level" superClass="gnu.cpp.compiler.so.debug.option.optimization.level" value="gnu.cpp.compiler.optimization.level.none" valueType="enumerated"/>
@@ -150,6 +150,9 @@
 								<option id="gnu.cpp.compiler.option.dialect.std.600845590" name="Language standard" superClass="gnu.cpp.compiler.option.dialect.std" value="gnu.cpp.compiler.dialect.default" valueType="enumerated"/>
 								<option id="gnu.cpp.compiler.option.other.pic.456084321" name="Position Independent Code (-fPIC)" superClass="gnu.cpp.compiler.option.other.pic" value="true" valueType="boolean"/>
 								<option id="gnu.cpp.compiler.option.other.other.805995249" name="Other flags" superClass="gnu.cpp.compiler.option.other.other" value="-fPIC -c -fmessage-length=0" valueType="string"/>
+								<option id="gnu.cpp.compiler.option.preprocessor.def.211071860" name="Defined symbols (-D)" superClass="gnu.cpp.compiler.option.preprocessor.def" valueType="definedSymbols">
+									<listOptionValue builtIn="false" value="DEBUG"/>
+								</option>
 								<inputType id="cdt.managedbuild.tool.gnu.cpp.compiler.input.1439584386" superClass="cdt.managedbuild.tool.gnu.cpp.compiler.input"/>
 							</tool>
 							<tool id="cdt.managedbuild.tool.gnu.c.compiler.so.debug.2049575110" name="GCC C Compiler" superClass="cdt.managedbuild.tool.gnu.c.compiler.so.debug">
@@ -176,7 +179,7 @@
 						</toolChain>
 					</folderInfo>
 					<sourceEntries>
-						<entry excluding="TestGame.cpp" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name=""/>
+						<entry excluding="GameWorld_sim_region.cpp|GameWorld_entity.cpp|GameWorld_tiles.cpp|TestGame.cpp" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name=""/>
 					</sourceEntries>
 				</configuration>
 			</storageModule>
@@ -185,21 +188,6 @@
 	</storageModule>
 	<storageModule moduleId="cdtBuildSystem" version="4.0.0">
 		<project id="TestGameC.cdt.managedbuild.target.gnu.exe.1985527070" name="Executable" projectType="cdt.managedbuild.target.gnu.exe"/>
-	</storageModule>
-	<storageModule moduleId="scannerConfiguration">
-		<autodiscovery enabled="true" problemReportingEnabled="true" selectedProfileId=""/>
-		<scannerConfigBuildInfo instanceId="cdt.managedbuild.config.gnu.exe.release.563184433;cdt.managedbuild.config.gnu.exe.release.563184433.;cdt.managedbuild.tool.gnu.c.compiler.exe.release.685157200;cdt.managedbuild.tool.gnu.c.compiler.input.1384968169">
-			<autodiscovery enabled="true" problemReportingEnabled="true" selectedProfileId=""/>
-		</scannerConfigBuildInfo>
-		<scannerConfigBuildInfo instanceId="cdt.managedbuild.config.gnu.exe.release.563184433;cdt.managedbuild.config.gnu.exe.release.563184433.;cdt.managedbuild.tool.gnu.cpp.compiler.exe.release.1538118562;cdt.managedbuild.tool.gnu.cpp.compiler.input.860190053">
-			<autodiscovery enabled="true" problemReportingEnabled="true" selectedProfileId=""/>
-		</scannerConfigBuildInfo>
-		<scannerConfigBuildInfo instanceId="cdt.managedbuild.config.gnu.exe.debug.1476850443;cdt.managedbuild.config.gnu.exe.debug.1476850443.;cdt.managedbuild.tool.gnu.c.compiler.exe.debug.1365976488;cdt.managedbuild.tool.gnu.c.compiler.input.2096623275">
-			<autodiscovery enabled="true" problemReportingEnabled="true" selectedProfileId=""/>
-		</scannerConfigBuildInfo>
-		<scannerConfigBuildInfo instanceId="cdt.managedbuild.config.gnu.exe.debug.1476850443;cdt.managedbuild.config.gnu.exe.debug.1476850443.;cdt.managedbuild.tool.gnu.cpp.compiler.exe.debug.240781507;cdt.managedbuild.tool.gnu.cpp.compiler.input.1115309619">
-			<autodiscovery enabled="true" problemReportingEnabled="true" selectedProfileId=""/>
-		</scannerConfigBuildInfo>
 	</storageModule>
 	<storageModule moduleId="org.eclipse.cdt.core.LanguageSettingsProviders"/>
 	<storageModule moduleId="refreshScope" versionNumber="2">
@@ -214,4 +202,25 @@
 		</configuration>
 	</storageModule>
 	<storageModule moduleId="org.eclipse.cdt.make.core.buildtargets"/>
+	<storageModule moduleId="scannerConfiguration">
+		<autodiscovery enabled="true" problemReportingEnabled="true" selectedProfileId=""/>
+		<scannerConfigBuildInfo instanceId="cdt.managedbuild.config.gnu.exe.release.563184433;cdt.managedbuild.config.gnu.exe.release.563184433.;cdt.managedbuild.tool.gnu.c.compiler.exe.release.685157200;cdt.managedbuild.tool.gnu.c.compiler.input.1384968169">
+			<autodiscovery enabled="true" problemReportingEnabled="true" selectedProfileId=""/>
+		</scannerConfigBuildInfo>
+		<scannerConfigBuildInfo instanceId="cdt.managedbuild.config.gnu.exe.debug.1476850443;cdt.managedbuild.config.gnu.exe.debug.1476850443.;cdt.managedbuild.tool.gnu.cpp.compiler.exe.debug.240781507;cdt.managedbuild.tool.gnu.cpp.compiler.input.1115309619">
+			<autodiscovery enabled="true" problemReportingEnabled="true" selectedProfileId=""/>
+		</scannerConfigBuildInfo>
+		<scannerConfigBuildInfo instanceId="cdt.managedbuild.config.gnu.so.debug.668183664.855777466;cdt.managedbuild.config.gnu.so.debug.668183664.855777466.;cdt.managedbuild.tool.gnu.c.compiler.so.debug.2049575110;cdt.managedbuild.tool.gnu.c.compiler.input.1365789831">
+			<autodiscovery enabled="true" problemReportingEnabled="true" selectedProfileId=""/>
+		</scannerConfigBuildInfo>
+		<scannerConfigBuildInfo instanceId="cdt.managedbuild.config.gnu.so.debug.668183664.855777466;cdt.managedbuild.config.gnu.so.debug.668183664.855777466.;cdt.managedbuild.tool.gnu.cpp.compiler.so.debug.392933684;cdt.managedbuild.tool.gnu.cpp.compiler.input.1439584386">
+			<autodiscovery enabled="true" problemReportingEnabled="true" selectedProfileId=""/>
+		</scannerConfigBuildInfo>
+		<scannerConfigBuildInfo instanceId="cdt.managedbuild.config.gnu.exe.release.563184433;cdt.managedbuild.config.gnu.exe.release.563184433.;cdt.managedbuild.tool.gnu.cpp.compiler.exe.release.1538118562;cdt.managedbuild.tool.gnu.cpp.compiler.input.860190053">
+			<autodiscovery enabled="true" problemReportingEnabled="true" selectedProfileId=""/>
+		</scannerConfigBuildInfo>
+		<scannerConfigBuildInfo instanceId="cdt.managedbuild.config.gnu.exe.debug.1476850443;cdt.managedbuild.config.gnu.exe.debug.1476850443.;cdt.managedbuild.tool.gnu.c.compiler.exe.debug.1365976488;cdt.managedbuild.tool.gnu.c.compiler.input.2096623275">
+			<autodiscovery enabled="true" problemReportingEnabled="true" selectedProfileId=""/>
+		</scannerConfigBuildInfo>
+	</storageModule>
 </cproject>

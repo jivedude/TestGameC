@@ -63,11 +63,13 @@ void ResizeBackBuffer(sdl_offscreen_buffer *Buffer, SDL_Renderer *Renderer, uint
 
 void UpdateWindow(SDL_Renderer *Renderer, sdl_offscreen_buffer *Buffer) {
 
+	SDL_SetRenderDrawColor(Renderer, 255, 0, 0, 255);
 	SDL_RenderClear(Renderer);
+
 
 //TODO: Chek why this is slow in Hardware mode
 	//Slow function
-	int Pitch = SCREEN_WIDTH * 4;
+	int32 Pitch = SCREEN_WIDTH * 4;
 	SDL_LockTexture(Buffer->Texture, 0, &Buffer->Memory, &Pitch);
 	//SDL_UpdateTexture(Buffer->Texture, 0, Buffer->Memory, SCREEN_WIDTH * 4);
 	SDL_UnlockTexture(Buffer->Texture);
@@ -213,19 +215,23 @@ bool HandleEvent(SDL_Event *Event, game_controller_input *KeyboardController) {
 		// which we'll use.
 		if (Event->key.repeat == 0) {
 			if (KeyCode == SDLK_w) {
+				ProcessKeyboardMessage(&KeyboardController->Up, IsDown);
 			} else if (KeyCode == SDLK_a) {
+				ProcessKeyboardMessage(&KeyboardController->Left, IsDown);
 			} else if (KeyCode == SDLK_s) {
+				ProcessKeyboardMessage(&KeyboardController->Down, IsDown);
 			} else if (KeyCode == SDLK_d) {
+				ProcessKeyboardMessage(&KeyboardController->Right, IsDown);
 			} else if (KeyCode == SDLK_q) {
 			} else if (KeyCode == SDLK_e) {
 			} else if (KeyCode == SDLK_UP) {
-				ProcessKeyboardMessage(&KeyboardController->Up, IsDown);
+				ProcessKeyboardMessage(&KeyboardController->ActionUp, IsDown);
 			} else if (KeyCode == SDLK_LEFT) {
-				ProcessKeyboardMessage(&KeyboardController->Left, IsDown);
+				ProcessKeyboardMessage(&KeyboardController->ActionLeft, IsDown);
 			} else if (KeyCode == SDLK_DOWN) {
-				ProcessKeyboardMessage(&KeyboardController->Down, IsDown);
+				ProcessKeyboardMessage(&KeyboardController->ActionDown, IsDown);
 			} else if (KeyCode == SDLK_RIGHT) {
-				ProcessKeyboardMessage(&KeyboardController->Right, IsDown);
+				ProcessKeyboardMessage(&KeyboardController->ActionRight, IsDown);
 			} else if (KeyCode == SDLK_ESCAPE) {
 				printf("ESCAPE: ");
 				if (IsDown) {
@@ -236,6 +242,7 @@ bool HandleEvent(SDL_Event *Event, game_controller_input *KeyboardController) {
 				}
 				printf("\n");
 			} else if (KeyCode == SDLK_SPACE) {
+				ProcessKeyboardMessage(&KeyboardController->Space,IsDown);
 			}
 			if (IsDown) {
 				bool AltKeyWasDown = (Event->key.keysym.mod & KMOD_ALT);
@@ -308,6 +315,11 @@ int main(int argc, char** argv) {
 	GameMemory.PermanentStorage = mmap(BaseAddress, MegaBytes(64), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS,
 			-1, 0);
 
+	GameMemory.TransientStorageSize = MegaBytes((uint64 )256);
+	GameMemory.TransientStorage = mmap(BaseAddress, MegaBytes(256), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS,
+			-1, 0);
+
+
 	GameMemory.DebugReadEntireFile = &DebugReadEntireFile;
 	GameMemory.DebugFreeFileMemory = &DebugFreeFileMemory;
 
@@ -366,18 +378,18 @@ int main(int argc, char** argv) {
 			//printf("!!!Missed FrameRate!!!");
 		}
 
-		uint64 Start = SDL_GetPerformanceCounter();
+		//uint64 Start = SDL_GetPerformanceCounter();
 		UpdateWindow(Renderer, &GlobalBackbuffer);
-		uint64 End = SDL_GetPerformanceCounter();
-		uint32 UpdPerf = End-Start;
-#if 0
-		printf("%.04f UpdPerf\n", (real32)UpdPerf / (real32) PerfCountFrequency);
+		//uint64 End = SDL_GetPerformanceCounter();
+		//uint32 UpdPerf = End-Start;
+#if 1
+		//printf("%.04f UpdPerf\n", (real32)UpdPerf / (real32) PerfCountFrequency);
 
 		EndCounter = SDL_GetPerformanceCounter();
 		Elapsed = EndCounter - LastCounter;
 		MSPerFrame = (real32) Elapsed / (real32) PerfCountFrequency;
 		real64 FPS = (real64) PerfCountFrequency / (real64) Elapsed;
-		printf("%.02f FPS - %.02fMs Elapsed\n", FPS, MSPerFrame);
+		printf("%.02f FPS - %.03fMs Elapsed\n", FPS, MSPerFrame);
 
 #endif
 		LastCounter = EndCounter;
