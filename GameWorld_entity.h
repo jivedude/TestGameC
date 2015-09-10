@@ -8,7 +8,7 @@
 #ifndef GAMEWORLD_ENTITY_H_
 #define GAMEWORLD_ENTITY_H_
 
-#define InvalidP V2(100000.0f,100000.0f)
+#define InvalidP V3(100000.0f,100000.0f,100000.0f)
 
 
 inline bool32 IsSet(sim_entity *Entity,uint32 EntityFlag) {
@@ -30,7 +30,7 @@ inline void MakeEntityNonSpatial(sim_entity *Entity) {
 	AddFlag(Entity,EntityFlag_Nonspatial);
 }
 
-inline void MakeEntitySpatial(sim_entity *Entity, v2 P,v2 dP) {
+inline void MakeEntitySpatial(sim_entity *Entity, v3 P,v3 dP) {
 	Entity->P = P;
 	Entity->dP = dP;
 	ClearFlag(Entity,EntityFlag_Nonspatial);

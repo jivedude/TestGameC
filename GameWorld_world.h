@@ -15,14 +15,9 @@ struct world_position {
 	int32 ChunkZ;
 
 	//Note: Offset from the center of a chunk
-	v2 Offset_; // We should create this as a private member with operator for doing the calc of offset
+	v3 Offset_; // We should create this as a private member with operator for doing the calc of offset
 };
 
-
-struct world_difference {
-	v2 dXY;
-	real32 dZ;
-};
 
 
 struct world_entity_block {
@@ -44,7 +39,9 @@ struct world_chunk {
 
 struct world {
 	real32 TileSideInMeters;
-	real32 ChunkSideInMeters;
+	real32 TileDepthInMeters;
+	v3 ChunkDimInMeters;
+
 
 	//Poormans memory dealloc/alloc
 	world_entity_block *FirstFree;

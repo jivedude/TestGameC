@@ -26,13 +26,12 @@ GetHashFromStorageIndex(sim_region *SimRegion, uint32 Index) {
 	return Result;
 }
 
-inline v2 GetSimSpaceP(sim_region *SimRegion, low_entity *Stored) {
+inline v3 GetSimSpaceP(sim_region *SimRegion, low_entity *Stored) {
 
 	//TODO: Should this invalid pos be a NaN or another signal value?
-	v2 Result = InvalidP;
+	v3 Result = InvalidP;
 	if (!IsSet(&Stored->Sim, EntityFlag_Nonspatial)) {
-		world_difference Diff = Subtract(SimRegion->World, &Stored->P, &SimRegion->Origin);
-		Result = Diff.dXY;
+		Result = Subtract(SimRegion->World, &Stored->P, &SimRegion->Origin);
 	}
 
 	return (Result);
@@ -45,7 +44,7 @@ GetEntityByStorageIndex(sim_region *SimRegion, uint32 StorageIndex) {
 }
 
 internal sim_entity* AddEntity(game_state *GameState, sim_region *SimRegion, uint32 StorageIndex, low_entity *Source,
-		v2 *SimP);
+		v3 *SimP);
 
 inline void LoadEntityReference(game_state *GameState, sim_region *SimRegion, entity_reference *Ref) {
 	if (Ref->Index) {
@@ -53,7 +52,7 @@ inline void LoadEntityReference(game_state *GameState, sim_region *SimRegion, en
 		if (Entry->Ptr == 0) {
 			Entry->Index = Ref->Index;
 			low_entity *LowEntity = GetLowEntity(GameState, Ref->Index);
-			v2 SimP = GetSimSpaceP(SimRegion, LowEntity);
+			v3 SimP = GetSimSpaceP(SimRegion, LowEntity);
 			Entry->Ptr = AddEntity(GameState, SimRegion, Ref->Index, LowEntity, &SimP);
 		}
 		Ref->Ptr = Entry->Ptr;
@@ -96,13 +95,20 @@ internal sim_entity* AddEntityRaw(game_state *GameState, sim_region *SimRegion, 
 	return Entity;
 }
 
+
+internal bool32 EntityOverlapsRectangle(v3 P, v3 Dim, rectangle3 Rect) {
+	rectangle3 Minkowski = AddRadiusToRectangle(Rect, Dim);
+	bool32 Result = IsInRectangle(Minkowski, P);
+	return Result;
+}
+
 internal sim_entity*
-AddEntity(game_state *GameState, sim_region *SimRegion, uint32 StorageIndex, low_entity *Source, v2 *SimP) {
+AddEntity(game_state *GameState, sim_region *SimRegion, uint32 StorageIndex, low_entity *Source, v3 *SimP) {
 	sim_entity *Dest = AddEntityRaw(GameState, SimRegion, StorageIndex, Source);
 	if (Dest) {
 		if (SimP) {
 			Dest->P = *SimP;
-			Dest->Updateable = IsInRectangle(SimRegion->UpdateableBounds, Dest->P);
+			Dest->Updateable = EntityOverlapsRectangle(Dest->P, Dest->Dim, SimRegion->UpdateableBounds);
 		} else {
 			Dest->P = GetSimSpaceP(SimRegion, Source);
 		}
@@ -112,7 +118,7 @@ AddEntity(game_state *GameState, sim_region *SimRegion, uint32 StorageIndex, low
 }
 
 internal sim_region* BeginSim(memory_arena *SimArena, game_state *GameState, world *World, world_position Origin,
-		rectangle2 Bounds) {
+		rectangle3 Bounds, real32 dt) {
 
 	sim_region *SimRegion = PushStruct(SimArena, sim_region);
 	ZeroStruct(SimRegion->Hash);
@@ -120,14 +126,18 @@ internal sim_region* BeginSim(memory_arena *SimArena, game_state *GameState, wor
 	SimRegion->EntityCount = 0;
 	SimRegion->Entities = PushArray(SimArena, SimRegion->MaxEntityCount, sim_entity);
 
-	real32 UpdateSafetyMargin = 1.0f;
+	real32 MaxEntityRadius = 5.0f;
+	real32 MaxEntityVelocity = 10.0f;
+	real32 UpdateSafetyMargin = MaxEntityRadius + (dt * MaxEntityVelocity);
+	real32 UpdateSafetyMarginZ = 1.0f;
 	SimRegion->World = World;
 	SimRegion->Origin = Origin;
-	SimRegion->Bounds = AddRadiusToRectangle(Bounds, UpdateSafetyMargin, UpdateSafetyMargin);
-	SimRegion->UpdateableBounds = Bounds;
+	SimRegion->UpdateableBounds = AddRadiusToRectangle(Bounds, V3(MaxEntityRadius, MaxEntityRadius, MaxEntityRadius));
+	SimRegion->Bounds = AddRadiusToRectangle(SimRegion->UpdateableBounds,
+			V3(UpdateSafetyMargin, UpdateSafetyMargin, UpdateSafetyMarginZ));
 
-	world_position MinChunkP = MapIntoChunkSpace(World, Origin, GetMinCorner(Bounds));
-	world_position MaxChunkP = MapIntoChunkSpace(World, Origin, GetMaxCorner(Bounds));
+	world_position MinChunkP = MapIntoChunkSpace(World, Origin, GetMinCorner(SimRegion->Bounds));
+	world_position MaxChunkP = MapIntoChunkSpace(World, Origin, GetMaxCorner(SimRegion->Bounds));
 
 	for (int32 ChunkY = MinChunkP.ChunkY; ChunkY <= MaxChunkP.ChunkY; ++ChunkY) {
 		for (int32 ChunkX = MinChunkP.ChunkX; ChunkX <= MaxChunkP.ChunkX; ++ChunkX) {
@@ -138,8 +148,8 @@ internal sim_region* BeginSim(memory_arena *SimArena, game_state *GameState, wor
 						uint32 LowEntityIndex = Block->LowEntityIndex[EntityIndexIndex];
 						low_entity *Low = GameState->LowEntities + LowEntityIndex;
 						if (!IsSet(&Low->Sim, EntityFlag_Nonspatial)) {
-							v2 SimSpaceP = GetSimSpaceP(SimRegion, Low);
-							if (IsInRectangle(Bounds, SimSpaceP)) {
+							v3 SimSpaceP = GetSimSpaceP(SimRegion, Low);
+							if (EntityOverlapsRectangle(SimSpaceP, Low->Sim.Dim, Bounds)) {
 
 								AddEntity(GameState, SimRegion, LowEntityIndex, Low, &SimSpaceP);
 
@@ -193,7 +203,9 @@ internal void EndSim(sim_region *SimRegion, game_state *GameState) {
 				NewCameraP.AbsTileY -= 13;
 			}
 #else
+			real32 CamZOffset = NewCameraP.Offset_.Z;
 			NewCameraP = Stored->P; //smooth scrolling
+			NewCameraP.Offset_.Z = CamZOffset;
 #endif
 			GameState->CameraP = NewCameraP;
 			//	SimCameraRegion(GameState);
@@ -217,85 +229,73 @@ internal bool32 TestWall(real32 WallX, real32 RelX, real32 RelY, real32 PlayerDe
 	return false;
 }
 
+internal bool32 ShouldCollide(game_state *GameState, sim_entity *A, sim_entity *B) {
+	bool32 Result = false;
+	if (A != B) {
+		if (A->StorageIndex > B->StorageIndex) {
+			sim_entity *Temp = A;
+			A = B;
+			B = Temp;
+		}
 
-internal bool32
-ShouldCollide(game_state *GameState, sim_entity *A, sim_entity *B)
-{
-    bool32 Result = false;
+		if (!IsSet(A, EntityFlag_Nonspatial) && !IsSet(B, EntityFlag_Nonspatial)) {
+			// TODO(casey): Property-based logic goes here
+			Result = true;
+		}
 
-    if(A->StorageIndex > B->StorageIndex)
-    {
-        sim_entity *Temp = A;
-        A = B;
-        B = Temp;
-    }
+		// TODO(casey): BETTER HASH FUNCTION
+		uint32 HashBucket = A->StorageIndex & (ArrayCount(GameState->CollisionRuleHash) - 1);
+		for (pairwise_collision_rule *Rule = GameState->CollisionRuleHash[HashBucket]; Rule; Rule = Rule->NextInHash) {
+			if ((Rule->StorageIndexA == A->StorageIndex) && (Rule->StorageIndexB == B->StorageIndex)) {
+				Result = Rule->ShouldCollide;
+				break;
+			}
+		}
+	}
 
-    if(!IsSet(A, EntityFlag_Nonspatial) &&
-       !IsSet(B, EntityFlag_Nonspatial))
-    {
-        // TODO(casey): Property-based logic goes here
-        Result = true;
-    }
-
-    // TODO(casey): BETTER HASH FUNCTION
-    uint32 HashBucket = A->StorageIndex & (ArrayCount(GameState->CollisionRuleHash) - 1);
-    for(pairwise_collision_rule *Rule = GameState->CollisionRuleHash[HashBucket];
-        Rule;
-        Rule = Rule->NextInHash)
-    {
-        if((Rule->StorageIndexA == A->StorageIndex) &&
-           (Rule->StorageIndexB == B->StorageIndex))
-        {
-            Result = Rule->ShouldCollide;
-            break;
-        }
-    }
-
-    return(Result);
+	return (Result);
 }
 
-internal bool32
-HandleCollision(sim_entity *A, sim_entity *B)
-{
-    bool32 StopsOnCollision = false;
+internal bool32 HandleCollision(game_state *GameState, sim_entity *A, sim_entity *B, bool32 WasOverlapping) {
+	bool32 StopsOnCollision = false;
 
-    if(A->Type == EntityType_Sword)
-    {
-        StopsOnCollision = false;
-    }
-    else
-    {
-        StopsOnCollision = true;
-    }
+	if (A->Type == EntityType_Sword) {
+		AddCollisionRule(GameState, A->StorageIndex, B->StorageIndex, false);
+		StopsOnCollision = false;
+	} else {
+		StopsOnCollision = true;
+	}
 
-    if(A->Type > B->Type)
-    {
-        sim_entity *Temp = A;
-        A = B;
-        B = Temp;
-    }
+	if (A->Type > B->Type) {
+		sim_entity *Temp = A;
+		A = B;
+		B = Temp;
+	}
 
-    if((A->Type == EntityType_Monster) &&
-       (B->Type == EntityType_Sword))
-    {
-        if(A->HitPointMax > 0)
-        {
-            A->HitPoints -=50;
-        }
-    }
+	if ((A->Type == EntityType_Monster) && (B->Type == EntityType_Sword)) {
+		if (A->HitPointMax > 0) {
+			A->HitPoints -= 50;
+		}
+	}
 
-    // TODO(casey): Stairs
+	if ((A->Type== EntityType_Player) && (B->Type ==EntityType_Stairwell)) {
+
+		StopsOnCollision = false;
+	}
+
+	// TODO(casey): Stairs
 //            Entity->AbsTileZ += HitLow->dAbsTileZ;
 
-    return(StopsOnCollision);
+	return (StopsOnCollision);
 }
 
-
 //velocity
-internal void MoveEntity(game_state *GameState, sim_region *SimRegion, sim_entity *Entity, real32 dt, move_spec *MoveSpec, v2 ddP) {
+internal void MoveEntity(game_state *GameState, sim_region *SimRegion, sim_entity *Entity, real32 dt,
+		move_spec *MoveSpec, v3 ddP) {
 
 	Assert(!IsSet(Entity,EntityFlag_Nonspatial));
-	//world *World = SimRegion->World;
+
+	world *World = SimRegion->World;
 
 	if (MoveSpec->UnitMaxAccelVector) {
 		real32 ddPLength = LengthSq(ddP);
@@ -304,27 +304,38 @@ internal void MoveEntity(game_state *GameState, sim_region *SimRegion, sim_entit
 		}
 	}
 
-	ddP *= MoveSpec->Acceleration; // acceleration
-	ddP += -MoveSpec->Drag * Entity->dP; //the resistance
+	ddP.XY *= MoveSpec->Acceleration; // acceleration
+	ddP.XY += -MoveSpec->Drag * Entity->dP.XY; //the resistance
+	ddP += V3(0, 0, -9.8f); //Gravity
 //printf("ddP :%.02f:%.02f\n", ddP.X, ddP.Y);
 
-	v2 OldPlayerP = Entity->P;
-	v2 PlayerDelta = (0.5f * ddP * Square(dt) + Entity->dP * dt);
+	v3 OldPlayerP = Entity->P;
+	v3 PlayerDelta = (0.5f * ddP * Square(dt) + Entity->dP * dt);
 	Entity->dP = ddP * dt + Entity->dP;
 //v2 NewPlayerP = OldPlayerP + PlayerDelta;
 //printf("Player Vel : %.02f - .%02f\n", Entity->dP.X, Entity->dP.Y);
 //printf("Player Pos : %.02f - .%02f\n" ,Entity->P.X,Entity->P.Y );
 
-	real32 ddZ = -9.8f;
-	Entity->Z = 0.5f * ddZ * Square(dt) + Entity->dZ * dt + Entity->Z;
-	Entity->dZ = ddZ * dt + Entity->dZ;
-	if (Entity->Z < 0) {
-		Entity->Z = 0;
-	}
-
 	real32 DistanceRemaining = Entity->DistanceLimit;
 	if (DistanceRemaining == 0.0f) {
 		DistanceRemaining = 10000.0f;
+	}
+
+	uint32 OverlappingCount = 0;
+	sim_entity *OverlappingEntities[8];
+	rectangle3 EntityRect = RectCenterDim(Entity->P, Entity->Dim);
+	sim_entity *TestEntity = SimRegion->Entities;
+	for (uint32 TestEntityIndex = 0; TestEntityIndex < SimRegion->EntityCount; ++TestEntityIndex, TestEntity++) {
+		if (ShouldCollide(GameState, Entity, TestEntity)) {
+			rectangle3 TestRect = RectCenterDim(TestEntity->P, TestEntity->Dim);
+			if (RectanglesIntersect(EntityRect, TestRect)) {
+				if (OverlappingCount < ArrayCount(OverlappingEntities)) {
+					OverlappingEntities[OverlappingCount++] = TestEntity;
+				} else {
+					InvalidCodePath;
+				}
+			}
+		}
 	}
 
 	for (uint32 Iterations = 0; Iterations < 4; Iterations++) {
@@ -336,48 +347,47 @@ internal void MoveEntity(game_state *GameState, sim_region *SimRegion, sim_entit
 				tMin = DistanceRemaining / PlayerDeltaLength;
 			}
 
-			v2 WallNormal = { };
+			v3 WallNormal = { };
 			sim_entity *Hit = 0;
 
-			v2 DesiredPosition = Entity->P + PlayerDelta;
+			v3 DesiredPosition = Entity->P + PlayerDelta;
 
 			if (!IsSet(Entity, EntityFlag_Nonspatial)) {
 				for (uint32 TestEntityIndex = 0; TestEntityIndex < SimRegion->EntityCount; ++TestEntityIndex) {
 
 					sim_entity *TestEntity = SimRegion->Entities + TestEntityIndex;
 					if (ShouldCollide(GameState, Entity, TestEntity)) {
-						//if (TestEntity != Entity) {
-						///if (IsSet(TestEntity, EntityFlag_Collides) && !IsSet(TestEntity, EntityFlag_Nonspatial)) {
 
-						real32 DiameterW = TestEntity->Width + Entity->Width;
-						real32 DiameterH = TestEntity->Height + Entity->Height;
+						// TODO entituies have height?
+						v3 MinkowskiDiameter = { TestEntity->Dim.X + Entity->Dim.X, TestEntity->Dim.Y + Entity->Dim.Y,
+								TestEntity->Dim.Z + Entity->Dim.Z };
 
-						v2 MinCorner = -0.5f * V2(DiameterW, DiameterH);
-						v2 MaxCorner = 0.5f * V2(DiameterW, DiameterH);
+						v3 MinCorner = -0.5f * MinkowskiDiameter;
+						v3 MaxCorner = 0.5f * MinkowskiDiameter;
 
-						v2 Rel = Entity->P - TestEntity->P;
+						v3 Rel = Entity->P - TestEntity->P;
 
 						//Note: Test all four wall and take the minimum t
 
 						if (TestWall(MinCorner.X, Rel.X, Rel.Y, PlayerDelta.X, PlayerDelta.Y, &tMin, MinCorner.Y,
 								MaxCorner.Y)) { //Test against LeftWall
-							WallNormal = v2 { -1.0f, 0.0f };
+							WallNormal = V3(-1.0f, 0.0f, 0.0f);
 							Hit = TestEntity;
 						}
 
 						if (TestWall(MaxCorner.X, Rel.X, Rel.Y, PlayerDelta.X, PlayerDelta.Y, &tMin, MinCorner.Y,
 								MaxCorner.Y)) { //Test against RightWall
-							WallNormal = v2 { 1.0f, 0.0f };
+							WallNormal = V3(1.0f, 0.0f, 0.0f);
 							Hit = TestEntity;
 						}
 						if (TestWall(MinCorner.Y, Rel.Y, Rel.X, PlayerDelta.Y, PlayerDelta.X, &tMin, MinCorner.X,
 								MaxCorner.X)) { //Test against TopWall
-							WallNormal = v2 { 0.0f, -1.0f };
+							WallNormal = V3(0.0f, -1.0f, 0.0f);
 							Hit = TestEntity;
 						}
 						if (TestWall(MaxCorner.Y, Rel.Y, Rel.X, PlayerDelta.Y, PlayerDelta.X, &tMin, MinCorner.X,
 								MaxCorner.X)) { //Test against BottomWall
-							WallNormal = v2 { 0.0f, 1.0f };
+							WallNormal = V3(0.0f, 1.0f, 0.0f);
 							Hit = TestEntity;
 						}
 						//}
@@ -389,16 +399,30 @@ internal void MoveEntity(game_state *GameState, sim_region *SimRegion, sim_entit
 			DistanceRemaining -= tMin * PlayerDeltaLength;
 			if (Hit) {
 
-				bool32 StopsOnCollision = HandleCollision(Entity, Hit); //Callbacks ?
 				// Do things like Z-Order etc...
 				PlayerDelta = DesiredPosition - Entity->P;
+
+				uint32 OverlapIndex = OverlappingCount;
+				for (uint32 TestOverlapIndex = 0; TestOverlapIndex < OverlappingCount; TestOverlapIndex++) {
+					if (Hit == OverlappingEntities[TestOverlapIndex]) {
+						OverlapIndex = TestOverlapIndex;
+						break;
+					}
+				}
+				bool32 WasOverlapping = (OverlapIndex != OverlappingCount);
+				bool32 StopsOnCollision = HandleCollision(GameState, Entity, Hit, WasOverlapping); //Callbacks ?
 				if (StopsOnCollision) {
 					Entity->dP = Entity->dP - 1 * Inner(Entity->dP, WallNormal) * WallNormal;
 					PlayerDelta = PlayerDelta - 1 * Inner(PlayerDelta, WallNormal) * WallNormal;
-				}else
-                {
-                    AddCollisionRule(GameState, Entity->StorageIndex, Hit->StorageIndex, false);
-                }
+				} else {
+					if (WasOverlapping) {
+						OverlappingEntities[OverlapIndex] = OverlappingEntities[--OverlappingCount];
+					} else if (OverlappingCount < ArrayCount(OverlappingEntities)) {
+						OverlappingEntities[OverlappingCount++] = Hit;
+					} else {
+						InvalidCodePath;
+					}
+				}
 
 				//ChunkZ repositioning
 				//TODO stairs
@@ -410,9 +434,30 @@ internal void MoveEntity(game_state *GameState, sim_region *SimRegion, sim_entit
 			break;
 		}
 	}
+
+	if (Entity->P.Z < 0) {
+		Entity->P.Z = 0;
+		Entity->dP.Z = 0;
+	}
+
 	if (Entity->DistanceLimit != 0.0f) {
 		Entity->DistanceLimit = DistanceRemaining;
 	}
 
+	if ((Entity->dP.X == 0.0f) && (Entity->dP.Y == 0.0f)) {
+		// NOTE(casey): Leave FacingDirection whatever it was
+	} else if (AbsoluteValue(Entity->dP.X) > AbsoluteValue(Entity->dP.Y)) {
+		if (Entity->dP.X > 0) {
+			Entity->FacingDirection = 0;
+		} else {
+			Entity->FacingDirection = 2;
+		}
+	} else {
+		if (Entity->dP.Y > 0) {
+			Entity->FacingDirection = 1;
+		} else {
+			Entity->FacingDirection = 3;
+		}
+	}
 }
 

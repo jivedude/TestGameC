@@ -8,6 +8,45 @@
 #ifndef GAMEWORLD_H_
 #define GAMEWORLD_H_
 
+
+/*
+ * TODO List :
+ * 	- Metagame / save game
+ * 	- Implement multiple sim regions
+ * 		- Per-Entity clocking
+ * 		- Sim region merging for multiple players ?
+ *
+ *  - Collision detaection
+ *  	- Entry/Exit
+ *  	- Robustness / shape definition
+ *
+ * 	- AI
+ * 		- Pathfinding
+ * 		- AI "storage" ?
+ * 	- Map display
+ *
+ * 	- Z!
+ * 		- Cleanup things by using v3
+ * 		- How to get up and down
+ * 	- Rudimentary world gen
+ * 		- Placement of background things
+ * 		- Connectivity
+ *
+ * 	- Animation : Should probably lead into rendering
+ * 		- Skeletal animation
+ * 		- particle systems
+ * 	- Rendering
+ * 	- AUDIO
+ * 	- Debug Code
+ * 		- logging /performance
+ *
+ *
+ * 	-> GAME
+ * 		- Entity System
+ * 		- World generation
+ *
+ */
+
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
@@ -44,9 +83,13 @@ typedef int32 bool32;
 
 #if DEBUG
 #define Assert(Test) if (!(Test)) {*(int *)0 = 0;}
+#define InvalidCodePath Assert(1!=0)
 #else
 #define Assert(Test) (void (0))
+#define InvalidCodePath
 #endif
+
+
 
 struct debug_read_result {
 	uint32 ContentSize;
@@ -164,6 +207,11 @@ struct controlled_player
 	v2 dSword;
 	real32 dZ;
 };
+enum pairwise_collision_rule_flag
+{
+    PairCollisionFlag_ShouldCollide = 0x1,
+    PairCollisionFlag_Temporary = 0x2,
+};
 
 struct pairwise_collision_rule
 {
@@ -197,6 +245,7 @@ struct game_state {
 	loaded_bitmap MonsterHead;
 	loaded_bitmap Shadow;
 	loaded_bitmap Tree;
+	loaded_bitmap Stairs;
 	loaded_bitmap Sword;
 
     pairwise_collision_rule *CollisionRuleHash[256];

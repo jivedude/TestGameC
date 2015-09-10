@@ -31,5 +31,10 @@ inline real32 Sin(real32 Value) {
 	return Result;
 }
 
+inline real32 AbsoluteValue(real32 Value) {
+	real32 Result = fabs(Value);
+	return Result;
+}
+
 
 #endif /* GAMEWORLD_INTRINSICS_H_ */

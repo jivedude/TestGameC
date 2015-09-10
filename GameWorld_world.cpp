@@ -23,29 +23,27 @@ inline bool32 IsValid(world_position P) {
 	return Result;
 }
 
-inline bool32 IsCanonical(world *World, real32 TileRel) {
+inline bool32 IsCanonical(real32 ChunkDim, real32 TileRel) {
 	// TODO(casey): Fix floating point math so this can be exact?
-	bool32 Result = true; //((TileRel >= -0.5f*World->ChunkSideInMeters) &&
-	//(TileRel <= 0.5f*World->ChunkSideInMeters));
+	real32 Epsilon = 0.1f;
+	bool32 Result = ((TileRel >= (-0.5f*ChunkDim - Epsilon)) &&
+			(TileRel <= (0.5f*ChunkDim + Epsilon)));
 
 	return (Result);
 }
 
-inline bool32 IsCanonical(world *World, v2 Offset) {
-	bool32 Result = (IsCanonical(World, Offset.X) && IsCanonical(World, Offset.Y));
+inline bool32 IsCanonical(world *World, v3 Offset) {
+	bool32 Result = (IsCanonical(World->ChunkDimInMeters.X, Offset.X) && IsCanonical(World->ChunkDimInMeters.Y, Offset.Y)
+						&& (IsCanonical(World->ChunkDimInMeters.X,Offset.Z)));
 
 	return (Result);
 }
 
-internal world_difference Subtract(world *World, world_position *A, world_position *B) {
+internal v3 Subtract(world *World, world_position *A, world_position *B) {
 
-	world_difference Result = { };
+	v3 dTile = { (real32) A->ChunkX - (real32) B->ChunkX, (real32) A->ChunkY - (real32) B->ChunkY , (real32) A->ChunkZ - (real32) B->ChunkZ };
 
-	v2 dTileXY = { (real32) A->ChunkX - (real32) B->ChunkX, (real32) A->ChunkY - (real32) B->ChunkY };
-	real32 dTileZ = (real32) A->ChunkZ - (real32) B->ChunkZ;
-	Result.dXY = World->ChunkSideInMeters * dTileXY + (A->Offset_ - B->Offset_);
-
-	Result.dZ = World->ChunkSideInMeters * dTileZ;
+	v3 Result = Hadamard(World->ChunkDimInMeters , dTile) + (A->Offset_ - B->Offset_);
 
 	return Result;
 
@@ -101,7 +99,10 @@ GetWorldChunk(world *World, int32 ChunkX, int32 ChunkY, int32 ChunkZ, memory_are
 internal void InitializeWorld(world *World, real32 TileSideInMeters) {
 
 	World->TileSideInMeters = TileSideInMeters;
-	World->ChunkSideInMeters = TILES_PER_CHUNK * TileSideInMeters;
+	World->ChunkDimInMeters = {(real32)TILES_PER_CHUNK * TileSideInMeters,
+								(real32)TILES_PER_CHUNK * TileSideInMeters,
+								(real32) TileSideInMeters};
+	World->TileDepthInMeters = (real32) TileSideInMeters;
 
 	/*for(uint32 WorldChunkIndex = 0;
 	 WorldChunkIndex < ArrayCount(World->WorldChunkHash);
@@ -111,36 +112,42 @@ internal void InitializeWorld(world *World, real32 TileSideInMeters) {
 	 }*/
 }
 
-inline void RecanonicalizeCoord(world *World, int32 *Tile, real32 *TileRel) {
-	int32 Offset = RoundReal32ToInt32(*TileRel / World->ChunkSideInMeters); //round pushes about half over
+inline void RecanonicalizeCoord(real32 ChunkDim, int32 *Tile, real32 *TileRel) {
+	int32 Offset = RoundReal32ToInt32(*TileRel / ChunkDim); //round pushes about half over
 	*Tile += Offset;
-	*TileRel -= Offset * World->ChunkSideInMeters; //TODO: Watch out for rounding errors!!
+	*TileRel -= Offset * ChunkDim; //TODO: Watch out for rounding errors!!
 
-	Assert(IsCanonical(World,*TileRel));
+	Assert(IsCanonical(ChunkDim,*TileRel));
 
 }
 
-inline world_position MapIntoChunkSpace(world *World, world_position BasePos, v2 Offset) {
+inline world_position MapIntoChunkSpace(world *World, world_position BasePos, v3 Offset) {
 	world_position Result = BasePos;
 
 	Result.Offset_ += Offset;
-	RecanonicalizeCoord(World, &Result.ChunkX, &Result.Offset_.X);
-	RecanonicalizeCoord(World, &Result.ChunkY, &Result.Offset_.Y);
+	RecanonicalizeCoord(World->ChunkDimInMeters.X, &Result.ChunkX, &Result.Offset_.X);
+	RecanonicalizeCoord(World->ChunkDimInMeters.Y, &Result.ChunkY, &Result.Offset_.Y);
+	RecanonicalizeCoord(World->ChunkDimInMeters.Z, &Result.ChunkZ, &Result.Offset_.Z);
 
 	return (Result);
 }
 
 inline world_position ChunkPositionFromTilePosition(world *World, int32 AbsTileX, int32 AbsTileY, int32 AbsTileZ) {
-	world_position Result = { };
 
-	Result.ChunkX = AbsTileX / TILES_PER_CHUNK;
+
+	/*Result.ChunkX = AbsTileX / TILES_PER_CHUNK;
 	Result.ChunkY = AbsTileY / TILES_PER_CHUNK;
-	Result.ChunkZ = AbsTileZ / TILES_PER_CHUNK;
+	Result.ChunkZ = AbsTileZ / TILES_PER_CHUNK;*/
 
-	Result.Offset_.X = (real32) ((AbsTileX - TILES_PER_CHUNK / 2) - (Result.ChunkX * TILES_PER_CHUNK))
+	world_position BasePos = {};
+	v3 Offset = World->TileSideInMeters *V3((real32)AbsTileX, (real32)AbsTileY, (real32) AbsTileZ);
+	world_position Result = MapIntoChunkSpace(World,BasePos,Offset);
+
+	/*Result.Offset_.X = (real32) ((AbsTileX - TILES_PER_CHUNK / 2) - (Result.ChunkX * TILES_PER_CHUNK))
 			* World->TileSideInMeters;
 	Result.Offset_.Y = (real32) ((AbsTileY - TILES_PER_CHUNK / 2) - (Result.ChunkY * TILES_PER_CHUNK))
 			* World->TileSideInMeters;
+	Result.Offset_.Z = 0.0f;*/
 
 	return (Result);
 }

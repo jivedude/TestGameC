@@ -18,6 +18,7 @@ enum entity_type {
 	EntityType_Familiar,
 	EntityType_Monster,
 	EntityType_Sword,
+	EntityType_Stairwell,
 };
 
 struct sim_entity;
@@ -45,18 +46,12 @@ struct sim_entity {
 	entity_type Type;
 	uint32 Flags;
 
-	v2 P; //relative to the camera
+	v3 P; //relative to the camera
+	v3 dP; //Velocity of Player Position
 
-	uint32 ChunkZ;
+//	uint32 ChunkZ;
 
-	real32 Z;
-	real32 dZ;
-
-	v2 dP; //Velocity of Player Position
-
-	real32 Width;
-	real32 Height;
-
+	v3 Dim;
 
 	int32 dAbsTileZ; //This is for stairs or A Z layer Index
 
@@ -84,8 +79,8 @@ struct sim_region {
 
 	world *World;
 	world_position Origin;
-	rectangle2 Bounds;
-	rectangle2 UpdateableBounds;
+	rectangle3 Bounds;
+	rectangle3 UpdateableBounds;
 
 	uint32 MaxEntityCount; //??
 	uint32 EntityCount;
