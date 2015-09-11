@@ -32,8 +32,10 @@ struct entity_reference {
 
 enum sim_entity_flags: uint32_t {
 
+	EntityFlag_Moveable = (1 << 0),
 	EntityFlag_Collides = (1 << 1),
 	EntityFlag_Nonspatial = (1 << 2),
+	EntityFlag_ZSupported = (1 << 4),
 
 	EntityFlag_Simming = (1 << 30),
 };

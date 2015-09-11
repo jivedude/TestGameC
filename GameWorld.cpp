@@ -218,7 +218,7 @@ internal add_low_entity_result AddSword(game_state *GameState) { //, int32 AbsTi
 	EntityLow->Sim.Dim.X = 1.0f;
 
 	//No collides on sword
-	//AddFlag(&EntityLow->Sim,EntityFlag_Collides);
+	AddFlags(&EntityLow->Sim, EntityFlag_Moveable);
 
 	return Result;
 
@@ -238,7 +238,7 @@ internal add_low_entity_result AddPlayer(game_state *GameState) {
 	add_low_entity_result Sword = AddSword(GameState);
 	EntityLow->Sim.Sword.Index = Sword.LowIndex;
 
-	AddFlag(&EntityLow->Sim, EntityFlag_Collides);
+	AddFlags(&EntityLow->Sim, EntityFlag_Collides | EntityFlag_Moveable);
 
 	GameState->CameraFollowingEntityIndex = Result.LowIndex; //just the same as the player.
 
@@ -251,12 +251,11 @@ internal add_low_entity_result AddWall(game_state *GameState, int32 AbsTileX, in
 	add_low_entity_result Result = AddLowEntity(GameState, EntityType_Wall, P);
 	low_entity *EntityLow = Result.Low;
 
-	EntityLow->P = ChunkPositionFromTilePosition(GameState->World, AbsTileX, AbsTileY, AbsTileZ);
 
 	EntityLow->Sim.Dim.X = GameState->World->TileSideInMeters;
 	EntityLow->Sim.Dim.Y = EntityLow->Sim.Dim.X;
 
-//	/AddFlag(&EntityLow->Sim, EntityFlag_Collides);
+	AddFlags(&EntityLow->Sim, EntityFlag_Collides);
 
 	return Result;
 
@@ -264,17 +263,17 @@ internal add_low_entity_result AddWall(game_state *GameState, int32 AbsTileX, in
 
 internal add_low_entity_result AddStair(game_state *GameState, int32 AbsTileX, int32 AbsTileY, int32 AbsTileZ) {
 
-	world_position P = ChunkPositionFromTilePosition(GameState->World, AbsTileX, AbsTileY, AbsTileZ);
+	world_position P = ChunkPositionFromTilePosition(GameState->World, AbsTileX, AbsTileY, AbsTileZ,
+			V3(0.0f, 0.0f, 0.5f * GameState->World->TileDepthInMeters));
 	add_low_entity_result Result = AddLowEntity(GameState, EntityType_Stairwell, P);
 	low_entity *EntityLow = Result.Low;
 
-	EntityLow->P = ChunkPositionFromTilePosition(GameState->World, AbsTileX, AbsTileY, AbsTileZ);
 
 	EntityLow->Sim.Dim.X = GameState->World->TileSideInMeters;
-	EntityLow->Sim.Dim.Y = EntityLow->Sim.Dim.X;
+	EntityLow->Sim.Dim.Y = 2.0f* EntityLow->Sim.Dim.X;
 	EntityLow->Sim.Dim.Z = GameState->World->TileDepthInMeters;
 
-	AddFlag(&EntityLow->Sim, EntityFlag_Collides);
+	AddFlags(&EntityLow->Sim, EntityFlag_Collides);
 
 	return Result;
 
@@ -286,7 +285,6 @@ internal add_low_entity_result AddMonster(game_state *GameState, int32 AbsTileX,
 	add_low_entity_result Result = AddLowEntity(GameState, EntityType_Monster, P);
 	low_entity *EntityLow = Result.Low;
 
-	EntityLow->P = ChunkPositionFromTilePosition(GameState->World, AbsTileX, AbsTileY, AbsTileZ);
 
 	EntityLow->Sim.Dim.Y = 0.5f;
 	EntityLow->Sim.Dim.X = 1.0f;
@@ -294,7 +292,8 @@ internal add_low_entity_result AddMonster(game_state *GameState, int32 AbsTileX,
 	EntityLow->Sim.HitPointMax = 100;
 	EntityLow->Sim.HitPoints = EntityLow->Sim.HitPointMax;
 
-	AddFlag(&EntityLow->Sim, EntityFlag_Collides);
+	AddFlags(&EntityLow->Sim, EntityFlag_Moveable | EntityFlag_Collides);
+
 	return Result;
 
 }
@@ -305,12 +304,11 @@ internal add_low_entity_result AddFamiliar(game_state *GameState, int32 AbsTileX
 	add_low_entity_result Result = AddLowEntity(GameState, EntityType_Familiar, P);
 	low_entity *EntityLow = Result.Low;
 
-	EntityLow->P = ChunkPositionFromTilePosition(GameState->World, AbsTileX, AbsTileY, AbsTileZ);
 
 	EntityLow->Sim.Dim.Y = 0.5f;
 	EntityLow->Sim.Dim.X = 1.0f;
 
-	AddFlag(&EntityLow->Sim, EntityFlag_Collides);
+	AddFlags(&EntityLow->Sim, EntityFlag_Collides | EntityFlag_Moveable);
 	return Result;
 
 }
@@ -390,8 +388,7 @@ internal void ClearCollisionRulesFor(game_state *GameState, uint32 StorageIndex)
 	}
 }
 
-internal void AddCollisionRule(game_state *GameState, uint32 StorageIndexA, uint32 StorageIndexB,
-		bool32 ShouldCollide) {
+internal void AddCollisionRule(game_state *GameState, uint32 StorageIndexA, uint32 StorageIndexB, bool32 CanCollide) {
 	// TODO(casey): Collapse this with ShouldCollide
 	if (StorageIndexA > StorageIndexB) {
 		uint32 Temp = StorageIndexA;
@@ -424,7 +421,7 @@ internal void AddCollisionRule(game_state *GameState, uint32 StorageIndexA, uint
 	if (Found) {
 		Found->StorageIndexA = StorageIndexA;
 		Found->StorageIndexB = StorageIndexB;
-		Found->ShouldCollide = ShouldCollide;
+		Found->CanCollide = CanCollide;
 	}
 }
 
@@ -506,7 +503,10 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 			if (doorUp || doorDown) {
 				Randr = rand() % 2;
 			} else {
-				Randr = rand() % 3;
+				if (ScreenIndex == 0)
+					Randr = 2;
+				else
+					Randr = rand() % 3;
 			}
 			if (Randr == 0) {
 				doorRight = true;
@@ -548,273 +548,273 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 					}
 					if (CreatedZDoor) {
 						if ((TileX == 10) && TileY == 6) {
-						AddStair(GameState, AbsTileX, AbsTileY, doorDown ? (AbsTileZ - 1) :AbsTileZ);
-
+							AddStair(GameState, AbsTileX, AbsTileY, doorDown ? (AbsTileZ - 1) : AbsTileZ);
+						}
 					}
 				}
-
 			}
-		}
 
-		doorBottom = doorTop;
-		doorLeft = doorRight;
-		doorRight = false;
-		doorTop = false;
-		if (CreatedZDoor) {
-			doorDown = !doorDown;
-			doorUp = !doorUp;
-		} else {
-			doorDown = false;
-			doorUp = false;
-		}
-
-		if (Randr == 2) {
-			if (AbsTileZ == ScreenBaseZ) {
-				AbsTileZ = ScreenBaseZ + 1;
+			doorBottom = doorTop;
+			doorLeft = doorRight;
+			doorRight = false;
+			doorTop = false;
+			if (CreatedZDoor) {
+				doorDown = !doorDown;
+				doorUp = !doorUp;
 			} else {
-				AbsTileZ = ScreenBaseZ;
+				doorDown = false;
+				doorUp = false;
 			}
-		} else if (Randr == 0) {
-			ScreenX += 1;
-		} else {
-			ScreenY += 1;
+
+			if (Randr == 2) {
+				if (AbsTileZ == ScreenBaseZ) {
+					AbsTileZ = ScreenBaseZ + 1;
+				} else {
+					AbsTileZ = ScreenBaseZ;
+				}
+			} else if (Randr == 0) {
+				ScreenX += 1;
+			} else {
+				ScreenY += 1;
+			}
+
 		}
 
+		world_position NewCameraP = { };
+		uint32 CameraTileX = ScreenBaseX * TilesPerWidth + 23 / 2;
+		uint32 CameraTileY = ScreenBaseY * TilesPerHeight + 13 / 2;
+		uint32 CameraTileZ = ScreenBaseZ;
+
+		NewCameraP = ChunkPositionFromTilePosition(World, CameraTileX, CameraTileY, CameraTileZ);
+
+		GameState->CameraP = NewCameraP;
+
+		AddMonster(GameState, CameraTileX - 3, CameraTileY + 3, CameraTileZ);
+		AddFamiliar(GameState, CameraTileX - 2, CameraTileY, CameraTileZ);
+
+		controlled_player ConPlayer = GameState->ControlledPlayer;
+		ConPlayer.EntityIndex = AddPlayer(GameState).LowIndex; //this is currently 1
+		ConPlayer.ddP = V2(0, 0);
+		ConPlayer.dSword = V2(0, 0);
+
+		GameMemory->IsInitialized = true;
 	}
 
-	world_position NewCameraP = { };
-	uint32 CameraTileX = ScreenBaseX * TilesPerWidth + 23 / 2;
-	uint32 CameraTileY = ScreenBaseY * TilesPerHeight + 13 / 2;
-	uint32 CameraTileZ = ScreenBaseZ;
+	world *World = GameState->World;
 
-	NewCameraP = ChunkPositionFromTilePosition(World, CameraTileX, CameraTileY, CameraTileZ);
-
-	GameState->CameraP = NewCameraP;
-
-	AddMonster(GameState, CameraTileX - 3, CameraTileY + 3, CameraTileZ);
-	AddFamiliar(GameState, CameraTileX - 2, CameraTileY, CameraTileZ);
-
-	controlled_player ConPlayer = GameState->ControlledPlayer;
-	ConPlayer.EntityIndex = AddPlayer(GameState).LowIndex; //this is currently 1
-	ConPlayer.ddP = V2(0, 0);
-	ConPlayer.dSword = V2(0, 0);
-
-	GameMemory->IsInitialized = true;
-}
-
-world *World = GameState->World;
-
-uint32 TileSideInPixels = 60;
-real32 MetersToPixels = (real32) TileSideInPixels / World->TileSideInMeters;
-GameState->MetersToPixels = MetersToPixels;
+	uint32 TileSideInPixels = 60;
+	real32 MetersToPixels = (real32) TileSideInPixels / World->TileSideInMeters;
+	GameState->MetersToPixels = MetersToPixels;
 
 //playerpos
-controlled_player *ConPlayer = &GameState->ControlledPlayer;
-ConPlayer->ddP = V2(0.0f, 0.0f);
-ConPlayer->dZ = 0;
-if (GameInput->Controllers[0].Up.EndedDown) {
-	ConPlayer->ddP.Y = 1.0f;
-}
-if (GameInput->Controllers[0].Down.EndedDown) {
-	ConPlayer->ddP.Y = -1.0f;
-}
-if (GameInput->Controllers[0].Left.EndedDown) {
-	ConPlayer->ddP.X = -1.0f;
-}
-if (GameInput->Controllers[0].Right.EndedDown) {
-	ConPlayer->ddP.X = 1.0f;
-}
-ConPlayer->dSword = V2(0, 0);
-if (GameInput->Controllers[0].ActionUp.EndedDown) {
-	ConPlayer->dSword = V2(0.0f, 1.0f);
-}
-if (GameInput->Controllers[0].ActionDown.EndedDown) {
-	ConPlayer->dSword = V2(0.0f, -1.0f);
-}
-if (GameInput->Controllers[0].ActionLeft.EndedDown) {
-	ConPlayer->dSword = V2(-1.0f, 0.0f);
-}
-if (GameInput->Controllers[0].ActionRight.EndedDown) {
-	ConPlayer->dSword = V2(1.0f, 0.0f);
-}
-if (GameInput->Controllers[0].Space.EndedDown) {
-	ConPlayer->dZ = 3.0f;
-}
-real32 dt = GameInput->dtForFrame;
+	controlled_player *ConPlayer = &GameState->ControlledPlayer;
+	ConPlayer->ddP = V2(0.0f, 0.0f);
+	ConPlayer->dZ = 0;
+	if (GameInput->Controllers[0].Up.EndedDown) {
+		ConPlayer->ddP.Y = 1.0f;
+	}
+	if (GameInput->Controllers[0].Down.EndedDown) {
+		ConPlayer->ddP.Y = -1.0f;
+	}
+	if (GameInput->Controllers[0].Left.EndedDown) {
+		ConPlayer->ddP.X = -1.0f;
+	}
+	if (GameInput->Controllers[0].Right.EndedDown) {
+		ConPlayer->ddP.X = 1.0f;
+	}
+	ConPlayer->dSword = V2(0, 0);
+	if (GameInput->Controllers[0].ActionUp.EndedDown) {
+		ConPlayer->dSword = V2(0.0f, 1.0f);
+	}
+	if (GameInput->Controllers[0].ActionDown.EndedDown) {
+		ConPlayer->dSword = V2(0.0f, -1.0f);
+	}
+	if (GameInput->Controllers[0].ActionLeft.EndedDown) {
+		ConPlayer->dSword = V2(-1.0f, 0.0f);
+	}
+	if (GameInput->Controllers[0].ActionRight.EndedDown) {
+		ConPlayer->dSword = V2(1.0f, 0.0f);
+	}
+	if (GameInput->Controllers[0].Space.EndedDown) {
+		ConPlayer->dZ = 3.0f;
+	}
+	real32 dt = GameInput->dtForFrame;
 
-int32 TileSpanX = 23 * 3;
-int32 TileSpanY = 13 * 3;
-int32 TileSpanZ = 1;
-rectangle3 CameraBounds = RectCenterDim(V3(0, 0, 0),
-		World->TileSideInMeters * V3((real32) TileSpanX, (real32) TileSpanY, (real32) TileSpanZ));
+	int32 TileSpanX = 23 * 3;
+	int32 TileSpanY = 13 * 3;
+	int32 TileSpanZ = 1;
+	rectangle3 CameraBounds = RectCenterDim(V3(0, 0, 0),
+			World->TileSideInMeters * V3((real32) TileSpanX, (real32) TileSpanY, (real32) TileSpanZ));
 
-memory_arena SimArena;
-InitializeArena(&SimArena, GameMemory->TransientStorageSize, (uint8 *) GameMemory->TransientStorage);
+	memory_arena SimArena;
+	InitializeArena(&SimArena, GameMemory->TransientStorageSize, (uint8 *) GameMemory->TransientStorage);
 
-sim_region *SimRegion = BeginSim(&SimArena, GameState, GameState->World, GameState->CameraP, CameraBounds, dt);
+	sim_region *SimRegion = BeginSim(&SimArena, GameState, GameState->World, GameState->CameraP, CameraBounds, dt);
 
 //printf("PlayerPos: %d,%d - %.02f,%.02f\n", GameState->PlayerP.AbsTileX,GameState->PlayerP.AbsTileY,GameState->PlayerP.OffsetX,GameState->PlayerP.OffsetY);
 
-DrawRectangle(BackBuffer, V2(0.0f, 0.0f), V2((real32) BackBuffer->Width, (real32) BackBuffer->Height), 1.0f, 0.0f,
-		1.0f);
+	DrawRectangle(BackBuffer, V2(0.0f, 0.0f), V2((real32) BackBuffer->Width, (real32) BackBuffer->Height), 1.0f, 0.0f,
+			1.0f);
 //DrawBitmap(BackBuffer, &GameState->BackDrop, 0, 0);
-real32 CenterX = 0.5f * (real32) BackBuffer->Width;
-real32 CenterY = 0.5f * (real32) BackBuffer->Height;
+	real32 CenterX = 0.5f * (real32) BackBuffer->Width;
+	real32 CenterY = 0.5f * (real32) BackBuffer->Height;
 
-sim_entity *Entity = SimRegion->Entities;
-for (uint32 EntityIndex = 0; EntityIndex < SimRegion->EntityCount; ++EntityIndex, Entity++) {
-	if (Entity->Updateable) {
-		entity_visible_piece_group PieceGroup;
-		PieceGroup.GameState = GameState;
-		PieceGroup.Count = 0;
+	sim_entity *Entity = SimRegion->Entities;
+	for (uint32 EntityIndex = 0; EntityIndex < SimRegion->EntityCount; ++EntityIndex, Entity++) {
+		if (Entity->Updateable) {
+			entity_visible_piece_group PieceGroup;
+			PieceGroup.GameState = GameState;
+			PieceGroup.Count = 0;
 
-		//low_entity *LowEntity = GameState->LowEntities + Entity->StorageIndex;
+			//low_entity *LowEntity = GameState->LowEntities + Entity->StorageIndex;
 
-		//UpdateEntity(GameState,Entity,GameInput->dtForFrame);
+			//UpdateEntity(GameState,Entity,GameInput->dtForFrame);
 
-		real32 ShadowAlpha = 1.0f - 0.5f * Entity->P.Z;
-		if (ShadowAlpha < 0) {
-			ShadowAlpha = 0.0f;
-		}
-
-		hero_bitmaps *HeroBitmaps = &GameState->HeroBitmaps[Entity->FacingDirection];
-		move_spec MoveSpec = DefaultMoveSpec();
-		v3 ddP = { };
-		switch (Entity->Type) {
-
-		case EntityType_Player: {
-
-			//look up with enity the controllerPlayer, but we have only 1 curren tly!
-			controlled_player *ConPlayer = &GameState->ControlledPlayer;
-			if (ConPlayer->dZ != 0.0f) {
-				Entity->dP.Z = ConPlayer->dZ;
+			real32 ShadowAlpha = 1.0f - 0.5f * Entity->P.Z;
+			if (ShadowAlpha < 0) {
+				ShadowAlpha = 0.0f;
 			}
 
-			MoveSpec.UnitMaxAccelVector = true;
-			MoveSpec.Acceleration = 50.0f;
-			MoveSpec.Drag = 8.0f;
-			ddP = V3(ConPlayer->ddP, 0);
+			hero_bitmaps *HeroBitmaps = &GameState->HeroBitmaps[Entity->FacingDirection];
+			move_spec MoveSpec = DefaultMoveSpec();
+			v3 ddP = { };
+			switch (Entity->Type) {
 
-			if ((ConPlayer->dSword.X != 0.0f) || (ConPlayer->dSword.Y != 0.0f)) {
-				sim_entity *Sword = Entity->Sword.Ptr;
-				if (Sword && IsSet(Sword, EntityFlag_Nonspatial)) {
-					Sword->DistanceLimit = 8.0f;
-					MakeEntitySpatial(Sword, Entity->P, V3(ConPlayer->dSword * 20.0f, 0));
-					AddCollisionRule(GameState, Sword->StorageIndex, Entity->StorageIndex, false);
+			case EntityType_Player: {
+
+				//look up with enity the controllerPlayer, but we have only 1 curren tly!
+				controlled_player *ConPlayer = &GameState->ControlledPlayer;
+				if (ConPlayer->dZ != 0.0f) {
+					Entity->dP.Z = ConPlayer->dZ;
 				}
 
-			}
+				MoveSpec.UnitMaxAccelVector = true;
+				MoveSpec.Acceleration = 50.0f;
+				MoveSpec.Drag = 8.0f;
+				ddP = V3(ConPlayer->ddP, 0);
 
-			PushBitmap(&PieceGroup, &GameState->Shadow, V2(0, 0), 0, HeroBitmaps->Align, ShadowAlpha, 0.0f);
-			PushBitmap(&PieceGroup, &HeroBitmaps->Torso, V2(0, 0), 0, HeroBitmaps->Align);
-			PushBitmap(&PieceGroup, &HeroBitmaps->Cape, V2(0, 0), 0, HeroBitmaps->Align);
-			PushBitmap(&PieceGroup, &HeroBitmaps->Head, V2(0, 0), 0, HeroBitmaps->Align);
-
-			DrawHitPoints(&PieceGroup, Entity);
-			break;
-		}
-		case EntityType_Familiar: {
-			sim_entity *HeroClose = 0;
-
-			real32 ClosestHeroDSq = Square(10.0f);
-			sim_entity *TestEntity = SimRegion->Entities;
-			for (uint32 TestEntityIndex = 0; TestEntityIndex < SimRegion->EntityCount;
-					++TestEntityIndex, TestEntity++) {
-				if (TestEntity->Type == EntityType_Player) {
-					real32 TestDSq = LengthSq(TestEntity->P - Entity->P);
-					if (TestDSq < ClosestHeroDSq) {
-						HeroClose = TestEntity;
-						ClosestHeroDSq = TestDSq;
+				if ((ConPlayer->dSword.X != 0.0f) || (ConPlayer->dSword.Y != 0.0f)) {
+					sim_entity *Sword = Entity->Sword.Ptr;
+					if (Sword && IsSet(Sword, EntityFlag_Nonspatial)) {
+						Sword->DistanceLimit = 8.0f;
+						MakeEntitySpatial(Sword, Entity->P, V3(ConPlayer->dSword * 20.0f, 0));
+						AddCollisionRule(GameState, Sword->StorageIndex, Entity->StorageIndex, false);
 					}
-					break;
 
 				}
+
+				PushBitmap(&PieceGroup, &GameState->Shadow, V2(0, 0), 0, HeroBitmaps->Align, ShadowAlpha, 0.0f);
+				PushBitmap(&PieceGroup, &HeroBitmaps->Torso, V2(0, 0), 0, HeroBitmaps->Align);
+				PushBitmap(&PieceGroup, &HeroBitmaps->Cape, V2(0, 0), 0, HeroBitmaps->Align);
+				PushBitmap(&PieceGroup, &HeroBitmaps->Head, V2(0, 0), 0, HeroBitmaps->Align);
+
+				DrawHitPoints(&PieceGroup, Entity);
+				break;
 			}
-
-			if (HeroClose && (ClosestHeroDSq > Square(3.0f))) {
-				real32 Acceleration = 0.5f;
-				real32 OneOverLength = Acceleration / SquareRoot(ClosestHeroDSq);
-				ddP = OneOverLength * (HeroClose->P - Entity->P);
-
-			}
-
-			MoveSpec.UnitMaxAccelVector = true;
-			MoveSpec.Acceleration = 50.0f;
-			MoveSpec.Drag = 20.0f;
-
-			Entity->tBob += dt;
-			if (Entity->tBob > (2.0f * Pi32)) {
-				Entity->tBob = 0.0f;
-			}
-			real32 tSin = Sin(2.0f * Entity->tBob);
-			PushBitmap(&PieceGroup, &GameState->Shadow, V2(0, 0), 0, HeroBitmaps->Align,
-					(0.5f * ShadowAlpha) + 0.2f * tSin, 0.0f);
-			PushBitmap(&PieceGroup, &HeroBitmaps->Head, V2(0, 0), 0.25f * tSin, HeroBitmaps->Align);
-
-			break;
-		}
-		case EntityType_Monster: {
-
-			PushBitmap(&PieceGroup, &GameState->Shadow, V2(0, 0), 0, HeroBitmaps->Align, ShadowAlpha, 0.0f);
-			PushBitmap(&PieceGroup, &HeroBitmaps->Torso, V2(0, 0), 0, HeroBitmaps->Align);
-			DrawHitPoints(&PieceGroup, Entity);
-			break;
-		}
-		case EntityType_Wall: {
-			PushBitmap(&PieceGroup, &GameState->Tree, V2(0, 0), 0, V2(40, 80));
-			break;
-		}
-		case EntityType_Stairwell: {
-			PushBitmap(&PieceGroup, &GameState->Stairs, V2(0, 0), 0, V2(30, 30));
-			PushRect(&PieceGroup,V2(0,0),0,Entity->Dim.XY,V4(0,0,1,1),false);
-			break;
-		}
-		case EntityType_Sword: {
-
-			MoveSpec.UnitMaxAccelVector = false;
-			MoveSpec.Acceleration = 0.0f;
-			MoveSpec.Drag = 0.0f;
-
-			if (Entity->DistanceLimit == 0.0f) {
-				MakeEntityNonSpatial(Entity);
-				ClearCollisionRulesFor(GameState, Entity->StorageIndex);
-			}
-
-			PushBitmap(&PieceGroup, &GameState->Shadow, V2(0, 0), 0, HeroBitmaps->Align, ShadowAlpha, 0.0f);
-			PushBitmap(&PieceGroup, &GameState->Sword, V2(0, 0), 0, V2(29, 10));
-			break;
-		}
-
-		}
-		if (!IsSet(Entity, EntityFlag_Nonspatial)) {
-			MoveEntity(GameState, SimRegion, Entity, GameInput->dtForFrame, &MoveSpec, ddP);
-		}
-
-		real32 EntityGroundPointX = CenterX + MetersToPixels * Entity->P.X;
-		real32 EntityGroundPointY = CenterY - MetersToPixels * Entity->P.Y;
-		real32 EntityZ = -MetersToPixels * Entity->P.Z;
+			case EntityType_Familiar: {
+				sim_entity *HeroClose = 0;
+				real32 ClosestHeroDSq = Square(10.0f);
 #if 0
-		v2 PlayerLeftTop = {PlayerGroundPointX - 0.5f*MetersToPixels*LowEntity->Width,
-			PlayerGroundPointY - 0.5f*MetersToPixels*LowEntity->Height};
-		v2 EntityWidthHeight = {LowEntity->Width, LowEntity->Height};
-		DrawRectangle(Buffer, PlayerLeftTop, PlayerLeftTop + 0.9f*MetersToPixels*EntityWidthHeight,
-				1.0f, 1.0f, 0.0f);
+				sim_entity *TestEntity = SimRegion->Entities;
+				for (uint32 TestEntityIndex = 0; TestEntityIndex < SimRegion->EntityCount;
+						++TestEntityIndex, TestEntity++) {
+					if (TestEntity->Type == EntityType_Player) {
+						real32 TestDSq = LengthSq(TestEntity->P - Entity->P);
+						if (TestDSq < ClosestHeroDSq) {
+							HeroClose = TestEntity;
+							ClosestHeroDSq = TestDSq;
+						}
+						break;
+
+					}
+				}
 #endif
-		for (uint32 PieceIndex = 0; PieceIndex < PieceGroup.Count; ++PieceIndex) {
-			entity_visible_piece *Piece = PieceGroup.Pieces + PieceIndex;
-			v2 Center = { EntityGroundPointX + Piece->Offset.X, EntityGroundPointY + Piece->Offset.Y + Piece->OffsetZ
-					+ Piece->EntityZC * EntityZ };
-			if (Piece->Bitmap) {
-				DrawBitmap(BackBuffer, Piece->Bitmap, Center.X, Center.Y, Piece->A);
-			} else {
-				v2 HalfDim = 0.5f * MetersToPixels * Piece->Dim;
-				DrawRectangle(BackBuffer, Center - HalfDim, Center + HalfDim, Piece->R, Piece->G, Piece->B,
-						Piece->Filled);
+				if (HeroClose && (ClosestHeroDSq > Square(3.0f))) {
+					real32 Acceleration = 0.5f;
+					real32 OneOverLength = Acceleration / SquareRoot(ClosestHeroDSq);
+					ddP = OneOverLength * (HeroClose->P - Entity->P);
+
+				}
+
+				MoveSpec.UnitMaxAccelVector = true;
+				MoveSpec.Acceleration = 50.0f;
+				MoveSpec.Drag = 20.0f;
+
+				Entity->tBob += dt;
+				if (Entity->tBob > (2.0f * Pi32)) {
+					Entity->tBob = 0.0f;
+				}
+				real32 tSin = Sin(2.0f * Entity->tBob);
+				PushBitmap(&PieceGroup, &GameState->Shadow, V2(0, 0), 0, HeroBitmaps->Align,
+						(0.5f * ShadowAlpha) + 0.2f * tSin, 0.0f);
+				PushBitmap(&PieceGroup, &HeroBitmaps->Head, V2(0, 0), 0.25f * tSin, HeroBitmaps->Align);
+
+				break;
+			}
+			case EntityType_Monster: {
+
+				PushBitmap(&PieceGroup, &GameState->Shadow, V2(0, 0), 0, HeroBitmaps->Align, ShadowAlpha, 0.0f);
+				PushBitmap(&PieceGroup, &HeroBitmaps->Torso, V2(0, 0), 0, HeroBitmaps->Align);
+				DrawHitPoints(&PieceGroup, Entity);
+				break;
+			}
+			case EntityType_Wall: {
+				PushBitmap(&PieceGroup, &GameState->Tree, V2(0, 0), 0, V2(40, 80));
+				break;
+			}
+			case EntityType_Stairwell: {
+				PushBitmap(&PieceGroup, &GameState->Stairs, V2(0, 0), 0, V2(30, 60));
+				PushRect(&PieceGroup, V2(0, 0), 0, Entity->Dim.XY, V4(0, 0, 1, 1), false);
+				break;
+			}
+			case EntityType_Sword: {
+
+				MoveSpec.UnitMaxAccelVector = false;
+				MoveSpec.Acceleration = 0.0f;
+				MoveSpec.Drag = 0.0f;
+
+				if (Entity->DistanceLimit == 0.0f) {
+					MakeEntityNonSpatial(Entity);
+					ClearCollisionRulesFor(GameState, Entity->StorageIndex);
+				}
+
+				PushBitmap(&PieceGroup, &GameState->Shadow, V2(0, 0), 0, HeroBitmaps->Align, ShadowAlpha, 0.0f);
+				PushBitmap(&PieceGroup, &GameState->Sword, V2(0, 0), 0, V2(29, 10));
+				break;
+			}
+
+			}
+			if (!IsSet(Entity, EntityFlag_Nonspatial) && (IsSet(Entity, EntityFlag_Moveable))) {
+				MoveEntity(GameState, SimRegion, Entity, GameInput->dtForFrame, &MoveSpec, ddP);
+			}
+
+			real32 ZFudge= (1.0f + 0.1f*Entity->P.Z);
+
+			real32 EntityGroundPointX = CenterX + MetersToPixels * ZFudge*Entity->P.X;
+			real32 EntityGroundPointY = CenterY - MetersToPixels * ZFudge*Entity->P.Y;
+			real32 EntityZ = -MetersToPixels * Entity->P.Z;
+#if 0
+			v2 PlayerLeftTop = {PlayerGroundPointX - 0.5f*MetersToPixels*LowEntity->Width,
+				PlayerGroundPointY - 0.5f*MetersToPixels*LowEntity->Height};
+			v2 EntityWidthHeight = {LowEntity->Width, LowEntity->Height};
+			DrawRectangle(Buffer, PlayerLeftTop, PlayerLeftTop + 0.9f*MetersToPixels*EntityWidthHeight,
+					1.0f, 1.0f, 0.0f);
+#endif
+			for (uint32 PieceIndex = 0; PieceIndex < PieceGroup.Count; ++PieceIndex) {
+				entity_visible_piece *Piece = PieceGroup.Pieces + PieceIndex;
+				v2 Center = { EntityGroundPointX + Piece->Offset.X, EntityGroundPointY + Piece->Offset.Y
+						+ Piece->OffsetZ + Piece->EntityZC * EntityZ };
+				if (Piece->Bitmap) {
+					DrawBitmap(BackBuffer, Piece->Bitmap, Center.X, Center.Y, Piece->A);
+				} else {
+					v2 HalfDim = 0.5f * MetersToPixels * Piece->Dim;
+					DrawRectangle(BackBuffer, Center - HalfDim, Center + HalfDim, Piece->R, Piece->G, Piece->B,
+							Piece->Filled);
+				}
 			}
 		}
 	}
-}
 
-EndSim(SimRegion, GameState);
+	EndSim(SimRegion, GameState);
 }
 

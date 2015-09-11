@@ -215,7 +215,7 @@ enum pairwise_collision_rule_flag
 
 struct pairwise_collision_rule
 {
-    bool32 ShouldCollide;
+    bool32 CanCollide;
     uint32 StorageIndexA;
     uint32 StorageIndexB;
 

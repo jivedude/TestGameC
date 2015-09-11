@@ -26,24 +26,24 @@ inline bool32 IsValid(world_position P) {
 inline bool32 IsCanonical(real32 ChunkDim, real32 TileRel) {
 	// TODO(casey): Fix floating point math so this can be exact?
 	real32 Epsilon = 0.1f;
-	bool32 Result = ((TileRel >= (-0.5f*ChunkDim - Epsilon)) &&
-			(TileRel <= (0.5f*ChunkDim + Epsilon)));
+	bool32 Result = ((TileRel >= (-0.5f * ChunkDim - Epsilon)) && (TileRel <= (0.5f * ChunkDim + Epsilon)));
 
 	return (Result);
 }
 
 inline bool32 IsCanonical(world *World, v3 Offset) {
-	bool32 Result = (IsCanonical(World->ChunkDimInMeters.X, Offset.X) && IsCanonical(World->ChunkDimInMeters.Y, Offset.Y)
-						&& (IsCanonical(World->ChunkDimInMeters.X,Offset.Z)));
+	bool32 Result = (IsCanonical(World->ChunkDimInMeters.X, Offset.X)
+			&& IsCanonical(World->ChunkDimInMeters.Y, Offset.Y) && (IsCanonical(World->ChunkDimInMeters.X, Offset.Z)));
 
 	return (Result);
 }
 
 internal v3 Subtract(world *World, world_position *A, world_position *B) {
 
-	v3 dTile = { (real32) A->ChunkX - (real32) B->ChunkX, (real32) A->ChunkY - (real32) B->ChunkY , (real32) A->ChunkZ - (real32) B->ChunkZ };
+	v3 dTile = { (real32) A->ChunkX - (real32) B->ChunkX, (real32) A->ChunkY - (real32) B->ChunkY, (real32) A->ChunkZ
+			- (real32) B->ChunkZ };
 
-	v3 Result = Hadamard(World->ChunkDimInMeters , dTile) + (A->Offset_ - B->Offset_);
+	v3 Result = Hadamard(World->ChunkDimInMeters, dTile) + (A->Offset_ - B->Offset_);
 
 	return Result;
 
@@ -100,8 +100,8 @@ internal void InitializeWorld(world *World, real32 TileSideInMeters) {
 
 	World->TileSideInMeters = TileSideInMeters;
 	World->ChunkDimInMeters = {(real32)TILES_PER_CHUNK * TileSideInMeters,
-								(real32)TILES_PER_CHUNK * TileSideInMeters,
-								(real32) TileSideInMeters};
+		(real32)TILES_PER_CHUNK * TileSideInMeters,
+		(real32) TileSideInMeters};
 	World->TileDepthInMeters = (real32) TileSideInMeters;
 
 	/*for(uint32 WorldChunkIndex = 0;
@@ -132,23 +132,14 @@ inline world_position MapIntoChunkSpace(world *World, world_position BasePos, v3
 	return (Result);
 }
 
-inline world_position ChunkPositionFromTilePosition(world *World, int32 AbsTileX, int32 AbsTileY, int32 AbsTileZ) {
+inline world_position ChunkPositionFromTilePosition(world *World, int32 AbsTileX, int32 AbsTileY, int32 AbsTileZ,
+		v3 AdditionalOffset= V3(0,0,0)) {
 
+	world_position BasePos = { };
+	v3 Offset = World->TileSideInMeters * V3((real32) AbsTileX, (real32) AbsTileY, (real32) AbsTileZ);
+	world_position Result = MapIntoChunkSpace(World, BasePos, AdditionalOffset + Offset);
 
-	/*Result.ChunkX = AbsTileX / TILES_PER_CHUNK;
-	Result.ChunkY = AbsTileY / TILES_PER_CHUNK;
-	Result.ChunkZ = AbsTileZ / TILES_PER_CHUNK;*/
-
-	world_position BasePos = {};
-	v3 Offset = World->TileSideInMeters *V3((real32)AbsTileX, (real32)AbsTileY, (real32) AbsTileZ);
-	world_position Result = MapIntoChunkSpace(World,BasePos,Offset);
-
-	/*Result.Offset_.X = (real32) ((AbsTileX - TILES_PER_CHUNK / 2) - (Result.ChunkX * TILES_PER_CHUNK))
-			* World->TileSideInMeters;
-	Result.Offset_.Y = (real32) ((AbsTileY - TILES_PER_CHUNK / 2) - (Result.ChunkY * TILES_PER_CHUNK))
-			* World->TileSideInMeters;
-	Result.Offset_.Z = 0.0f;*/
-
+	Assert(IsCanonical(World,Result.Offset_));
 	return (Result);
 }
 
@@ -227,7 +218,8 @@ inline void ChangeEntityLocationRaw(memory_arena *Arena, world *World, uint32 Lo
 
 }
 
-inline void ChangeEntityLocation(memory_arena *Arena, world *World, uint32 LowEntityIndex, low_entity *LowEntity,world_position NewPInit) {
+inline void ChangeEntityLocation(memory_arena *Arena, world *World, uint32 LowEntityIndex, low_entity *LowEntity,
+		world_position NewPInit) {
 
 	world_position *OldP = 0;
 	world_position *NewP = 0;
@@ -236,14 +228,14 @@ inline void ChangeEntityLocation(memory_arena *Arena, world *World, uint32 LowEn
 		OldP = &LowEntity->P;
 	}
 	if (IsValid(NewPInit)) {
-		NewP = & NewPInit;
+		NewP = &NewPInit;
 	}
 	ChangeEntityLocationRaw(Arena, World, LowEntityIndex, OldP, NewP);
 	if (NewP) {
 		LowEntity->P = *NewP;
-		ClearFlag(&LowEntity->Sim, EntityFlag_Nonspatial);
+		ClearFlags(&LowEntity->Sim, EntityFlag_Nonspatial);
 	} else {
-		AddFlag(&LowEntity->Sim, EntityFlag_Nonspatial);
+		AddFlags(&LowEntity->Sim, EntityFlag_Nonspatial);
 		LowEntity->P = NullPosition();
 	}
 }
