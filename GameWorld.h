@@ -8,15 +8,20 @@
 #ifndef GAMEWORLD_H_
 #define GAMEWORLD_H_
 
-
 /*
+ * TODO PROJECT:
+ *  - FIND a GAME /THEME
+ *  - Split out project to linux specific project and shared lib project. each has it own deliverable
+ *  - have decent compiler / header /cpp separation or Unity build ?
+ *
+ *
  * TODO List :
  * 	- Metagame / save game
  * 	- Implement multiple sim regions
  * 		- Per-Entity clocking
  * 		- Sim region merging for multiple players ?
  *
- *  - Collision detaection
+ *  - Collision detection
  *  	- Entry/Exit
  *  	- Robustness / shape definition
  *
@@ -25,9 +30,8 @@
  * 		- AI "storage" ?
  * 	- Map display
  *
- * 	- Z!
- * 		- Cleanup things by using v3
- * 		- How to get up and down
+ * 	- z!
+ *
  * 	- Rudimentary world gen
  * 		- Placement of background things
  * 		- Connectivity
@@ -50,6 +54,7 @@
 #include <stdint.h>
 #include <stddef.h>
 #include <string.h>
+#include <cfloat>
 
 #define internal static
 #define local_persist static
@@ -68,6 +73,9 @@ typedef float real32;
 typedef double real64;
 typedef int32 bool32;
 
+#define Real32Maximum FLT_MAX
+
+
 #define Pi32 3.14159265359f
 
 #include "GameWorld_intrinsics.h"
@@ -75,6 +83,14 @@ typedef int32 bool32;
 #include "GameWorld_world.h"
 #include "GameWorld_sim_region.h"
 #include "GameWorld_entity.h"
+#include "GameWorld_random.h"
+
+
+#define KiloBytes(Value) ((Value) * 1024)
+#define MegaBytes(Value) (KiloBytes(Value) * 1024)
+#define GigaBytes(Value) (MegaBytes(Value) * 1024)
+#define TeraBytes(Value) (GigaBytes(Value) * 1024)
+
 
 #define Minimum(A,B) (A < B ? A :B)
 #define Maximum(A,B) (A > B ? A :B)
@@ -83,13 +99,12 @@ typedef int32 bool32;
 
 #if DEBUG
 #define Assert(Test) if (!(Test)) {*(int *)0 = 0;}
-#define InvalidCodePath Assert(1!=0)
+#define InvalidCodePath Assert(!"InvalidCodePath")
+#define InvalidDefaultCase default: {InvalidCodePath;} break
 #else
 #define Assert(Test) (void (0))
 #define InvalidCodePath
 #endif
-
-
 
 struct debug_read_result {
 	uint32 ContentSize;
@@ -137,15 +152,32 @@ struct game_input {
 
 };
 
+
 struct memory_arena {
 
 	uint32 Used;
 	size_t Size;
 	uint8* Base;
+
+	int32 TempCount;
 };
+
+
+struct temporary_memory {
+	memory_arena *Arena;
+	uint32 Used;
+};
+
+internal void InitializeArena(memory_arena *Arena, size_t Size, uint8* BaseStorage) {
+	Arena->Size = Size;
+	Arena->Base = BaseStorage;
+	Arena->Used = 0;
+	Arena->TempCount = 0;
+}
 
 #define PushArray(Arena,Count,type) ((type*) PushStruct_(Arena, sizeof(type) * Count))
 #define PushStruct(Arena,type) ((type*) PushStruct_(Arena, sizeof(type)))
+#define PushSize(Arena,Size) PushStruct_(Arena, Size)
 
 inline void * PushStruct_(memory_arena *Arena, size_t size) {
 
@@ -155,16 +187,43 @@ inline void * PushStruct_(memory_arena *Arena, size_t size) {
 	return Result;
 };
 
+inline temporary_memory BeginTemporaryMemory(memory_arena *Arena) {
+	temporary_memory Result;
+
+	Result.Arena = Arena;
+	Result.Used = Arena->Used;
+	Arena->TempCount++;
+	return Result;
+}
+
+inline void EndTemporaryMemory(temporary_memory TempMem) {
+
+	memory_arena *Arena = TempMem.Arena;
+	Assert(Arena->Used >= TempMem.Used);
+	Assert(Arena->TempCount >0);
+	Arena->Used = TempMem.Used;
+
+	Arena->TempCount--;
+
+}
+
+inline void CheckArena(memory_arena *Arena) {
+	Assert(Arena->TempCount ==0);
+}
+
 #define ZeroStruct(Instance) ZeroMem(sizeof(Instance), &(Instance))
 
 inline void ZeroMem(size_t Size, void *Ptr) {
-	memset(Ptr,0,Size);
+	memset(Ptr, 0, Size);
 }
+
+#define BITMAP_BYTES_PER_PIXEL 4
 
 struct loaded_bitmap {
 	int32 Width;
 	int32 Height;
-	uint32* Pixels;
+	int32 Pitch;
+	void *Memory;
 };
 
 struct hero_bitmaps {
@@ -180,54 +239,53 @@ struct move_spec {
 	real32 Drag;
 };
 
-
 struct low_entity {
 	world_position P;
 	sim_entity Sim;
 };
 
 
-struct entity_visible_piece {
-	loaded_bitmap *Bitmap;
-	v2 Offset;
-	real32 OffsetZ;
-	real32 R;
-	real32 G;
-	real32 B;
-	real32 A;
-	v2 Dim;
-	bool32 Filled;
-	real32 EntityZC;
-};
 
-struct controlled_player
-{
+struct controlled_player {
 	uint32 EntityIndex;
 	v2 ddP;
 	v2 dSword;
 	real32 dZ;
 };
-enum pairwise_collision_rule_flag
-{
-    PairCollisionFlag_ShouldCollide = 0x1,
-    PairCollisionFlag_Temporary = 0x2,
+enum pairwise_collision_rule_flag {
+	PairCollisionFlag_ShouldCollide = 0x1, PairCollisionFlag_Temporary = 0x2,
 };
 
-struct pairwise_collision_rule
-{
-    bool32 CanCollide;
-    uint32 StorageIndexA;
-    uint32 StorageIndexB;
+struct pairwise_collision_rule {
+	bool32 CanCollide;
+	uint32 StorageIndexA;
+	uint32 StorageIndexB;
 
-    pairwise_collision_rule *NextInHash;
+	pairwise_collision_rule *NextInHash;
+};
+
+struct ground_buffer {
+	world_position P;
+	loaded_bitmap Bitmap;
+};
+
+struct transient_state {
+	memory_arena TransientArena;
+	uint32 GroundBufferCount;
+	ground_buffer *GroundBuffers;
+
+	bool32 IsInitialized;
 };
 
 struct game_state {
 
+
 	memory_arena WorldArena;
 	world *World;
 
+	real32 TypicalFloorHeight;
 	real32 MetersToPixels;
+	real32 PixelsToMeters;
 
 	controlled_player ControlledPlayer; //multuiple or single?
 
@@ -248,15 +306,26 @@ struct game_state {
 	loaded_bitmap Stairs;
 	loaded_bitmap Sword;
 
-    pairwise_collision_rule *CollisionRuleHash[256];
-    pairwise_collision_rule *FirstFreeCollisionRule;
+	loaded_bitmap Grass[2];
+	loaded_bitmap Stone[4];
+	loaded_bitmap Tuft[3];
+
+	pairwise_collision_rule *CollisionRuleHash[256];
+	pairwise_collision_rule *FirstFreeCollisionRule;
+
+	sim_entity_collision_volume_group *SwordColl;
+	sim_entity_collision_volume_group *StairwellColl;
+	sim_entity_collision_volume_group *PlayerColl;
+	sim_entity_collision_volume_group *WallColl;
+	sim_entity_collision_volume_group *MonsterColl;
+	sim_entity_collision_volume_group *FamiliarColl;
+	sim_entity_collision_volume_group *StandardRoomColl;
+
+	real32 Time;
+
 };
 
-struct entity_visible_piece_group {
-	game_state *GameState;
-	uint32 Count;
-	entity_visible_piece Pieces[8];
-};
+
 
 struct game_memory {
 	bool IsInitialized;

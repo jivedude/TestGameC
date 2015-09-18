@@ -13,12 +13,14 @@
 
 enum entity_type {
 	EntityType_Null,
+	EntityType_Space,
 	EntityType_Player,
 	EntityType_Wall,
 	EntityType_Familiar,
 	EntityType_Monster,
 	EntityType_Sword,
 	EntityType_Stairwell,
+
 };
 
 struct sim_entity;
@@ -32,12 +34,25 @@ struct entity_reference {
 
 enum sim_entity_flags: uint32_t {
 
-	EntityFlag_Moveable = (1 << 0),
-	EntityFlag_Collides = (1 << 1),
+	EntityFlag_Collides = (1 << 0),
+	EntityFlag_Moveable = (1 << 1),
 	EntityFlag_Nonspatial = (1 << 2),
-	EntityFlag_ZSupported = (1 << 4),
+	EntityFlag_ZSupported = (1 << 3),
+	EntityFlag_Traversable = (1 << 4),
 
 	EntityFlag_Simming = (1 << 30),
+};
+
+struct sim_entity_collision_volume {
+	v3 OffsetP;
+	v3 Dim;
+};
+
+struct sim_entity_collision_volume_group {
+	sim_entity_collision_volume TotalVolume; //V3?
+
+	uint32 VolumeCount;
+	sim_entity_collision_volume *Volumes;
 };
 
 struct sim_entity {
@@ -52,10 +67,10 @@ struct sim_entity {
 	v3 dP; //Velocity of Player Position
 
 //	uint32 ChunkZ;
+	sim_entity_collision_volume_group *Collision;
 
-	v3 Dim;
 
-	int32 dAbsTileZ; //This is for stairs or A Z layer Index
+	int32 dAbsTileZ; //This is for stairs or a z layer Index
 
 	//Animation specifics
 	uint32 FacingDirection;
@@ -67,6 +82,10 @@ struct sim_entity {
 
 	entity_reference Sword;
 	real32 DistanceLimit; //Sword or projectile distance max
+
+	//only for stairs
+	v2 WalkableDim; //Needs to be refactored to coll groups ?
+	real32 WalkableHeight;
 
 };
 

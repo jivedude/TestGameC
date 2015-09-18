@@ -61,7 +61,7 @@
 						</toolChain>
 					</folderInfo>
 					<sourceEntries>
-						<entry excluding="GameWorld_sim_region.cpp|GameWorld_entity.cpp|GameWorld.sim_region.cpp|GameWorld_world.cpp|GameWorld_tiles.cpp|GameWorld.cpp" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name=""/>
+						<entry excluding="GameWorld_render_group.cpp|GameWorld_sim_region.cpp|GameWorld_entity.cpp|GameWorld.sim_region.cpp|GameWorld_world.cpp|GameWorld_tiles.cpp|GameWorld.cpp" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name=""/>
 					</sourceEntries>
 				</configuration>
 			</storageModule>
@@ -113,7 +113,7 @@
 						</toolChain>
 					</folderInfo>
 					<sourceEntries>
-						<entry excluding="GameWorld_sim_region.cpp|GameWorld_entity.cpp|GameWorld.sim_region.cpp|GameWorld_world.cpp|GameWorld_tiles.cpp|GameWorld.cpp" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name=""/>
+						<entry excluding="GameWorld_render_group.cpp|GameWorld_sim_region.cpp|GameWorld_entity.cpp|GameWorld.sim_region.cpp|GameWorld_world.cpp|GameWorld_tiles.cpp|GameWorld.cpp" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name=""/>
 					</sourceEntries>
 				</configuration>
 			</storageModule>
@@ -179,7 +179,7 @@
 						</toolChain>
 					</folderInfo>
 					<sourceEntries>
-						<entry excluding="GameWorld_sim_region.cpp|GameWorld_entity.cpp|GameWorld_tiles.cpp|TestGame.cpp" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name=""/>
+						<entry excluding="GameWorld_render_group.cpp|GameWorld_sim_region.cpp|GameWorld_entity.cpp|GameWorld_tiles.cpp|TestGame.cpp" flags="VALUE_WORKSPACE_PATH|RESOLVED" kind="sourcePath" name=""/>
 					</sourceEntries>
 				</configuration>
 			</storageModule>

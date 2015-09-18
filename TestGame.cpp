@@ -32,10 +32,6 @@ struct sdl_offscreen_buffer {
 
 };
 
-#define KiloBytes(Value) ((Value) * 1024)
-#define MegaBytes(Value) (KiloBytes(Value) * 1024)
-#define GigaBytes(Value) (MegaBytes(Value) * 1024)
-#define TeraBytes(Value) (GigaBytes(Value) * 1024)
 
 static sdl_offscreen_buffer GlobalBackbuffer;
 static SDL_Window *Window;
@@ -275,7 +271,7 @@ bool HandleEvent(SDL_Event *Event, game_controller_input *KeyboardController) {
 
 int main(int argc, char** argv) {
 
-	uint32 REFRESHRATE = 60;
+	uint32 REFRESHRATE = 30;
 	real32 WantedMSecPerFrame = (1.0f / (real32) REFRESHRATE);
 	game_code Game = loadGameLibrary();
 
@@ -355,7 +351,7 @@ int main(int argc, char** argv) {
 		UpdateWindow(Renderer, &GlobalBackbuffer);
 		//uint64 End = SDL_GetPerformanceCounter();
 		//uint32 UpdPerf = End-Start;
-#if 1
+#if 0
 		//printf("%.04f UpdPerf\n", (real32)UpdPerf / (real32) PerfCountFrequency);
 		uint64 EndCounter = SDL_GetPerformanceCounter();
 		uint32 Elapsed = EndCounter - LastCounter;
@@ -371,13 +367,14 @@ int main(int argc, char** argv) {
 		} else {
 			//printf("!!!Missed FrameRate!!!");
 		}
-		EndCounter = SDL_GetPerformanceCounter();
+
 		Elapsed = EndCounter - LastCounter;
 		MSPerFrame = (real32) Elapsed / (real32) PerfCountFrequency;
 		FPS = (real64) PerfCountFrequency / (real64) Elapsed;
 		printf("%.02f FPS - %.04fMs Elapsed\n", FPS, MSPerFrame);
 
 #endif
+		uint64 EndCounter = SDL_GetPerformanceCounter();
 		LastCounter = EndCounter;
 	}
 

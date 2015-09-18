@@ -38,15 +38,15 @@ struct world_chunk {
 };
 
 struct world {
-	real32 TileSideInMeters;
-	real32 TileDepthInMeters;
+	//real32 TileSideInMeters;
+	//real32 TileDepthInMeters;
 	v3 ChunkDimInMeters;
 
 
 	//Poormans memory dealloc/alloc
 	world_entity_block *FirstFree;
 
-	world_chunk ChunkHash[4096];
+	world_chunk ChunkHash[8192];
 };
 
 

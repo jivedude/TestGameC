@@ -9,7 +9,6 @@
 #include "GameWorld_world.h"
 #include <stdio.h>
 
-#define TILES_PER_CHUNK 16
 #define TILE_CHUNK_UNINITIALIZED INT32_MAX
 
 inline world_position NullPosition() {
@@ -32,8 +31,8 @@ inline bool32 IsCanonical(real32 ChunkDim, real32 TileRel) {
 }
 
 inline bool32 IsCanonical(world *World, v3 Offset) {
-	bool32 Result = (IsCanonical(World->ChunkDimInMeters.X, Offset.X)
-			&& IsCanonical(World->ChunkDimInMeters.Y, Offset.Y) && (IsCanonical(World->ChunkDimInMeters.X, Offset.Z)));
+	bool32 Result = (IsCanonical(World->ChunkDimInMeters.x, Offset.x)
+			&& IsCanonical(World->ChunkDimInMeters.y, Offset.y) && (IsCanonical(World->ChunkDimInMeters.x, Offset.z)));
 
 	return (Result);
 }
@@ -60,7 +59,7 @@ inline bool32 AreInSameChunk(world *World, world_position *A, world_position *B)
 
 inline world_chunk *
 GetWorldChunk(world *World, int32 ChunkX, int32 ChunkY, int32 ChunkZ, memory_arena *Arena = 0) {
-	uint32 HashValue = 19 * ChunkX + 7 * ChunkY;
+	uint32 HashValue = 19 * ChunkX + 7 * ChunkY + 3 * ChunkZ;
 	uint32 HashSlot = HashValue & (ArrayCount(World->ChunkHash) - 1);
 
 	world_chunk *Chunk = World->ChunkHash + HashSlot;
@@ -96,20 +95,20 @@ GetWorldChunk(world *World, int32 ChunkX, int32 ChunkY, int32 ChunkZ, memory_are
 
 }
 
-internal void InitializeWorld(world *World, real32 TileSideInMeters) {
+internal void InitializeWorld(world *World, v3 ChunkDimInMeters) {
 
-	World->TileSideInMeters = TileSideInMeters;
-	World->ChunkDimInMeters = {(real32)TILES_PER_CHUNK * TileSideInMeters,
-		(real32)TILES_PER_CHUNK * TileSideInMeters,
-		(real32) TileSideInMeters};
-	World->TileDepthInMeters = (real32) TileSideInMeters;
+	World->ChunkDimInMeters = ChunkDimInMeters;//{(real32)TILES_PER_CHUNK * TileSideInMeters,
+							//	(real32)TILES_PER_CHUNK * TileSideInMeters,
+							//	(real32) TileDepthInMeters};
 
-	/*for(uint32 WorldChunkIndex = 0;
-	 WorldChunkIndex < ArrayCount(World->WorldChunkHash);
+	World->FirstFree = 0;
+	for(uint32 WorldChunkIndex = 0;
+	 WorldChunkIndex < ArrayCount(World->ChunkHash);
 	 ++WorldChunkIndex)
 	 {
-	 World->WorldChunkHash[WorldChunkIndex].ChunkX = TILE_CHUNK_UNINITIALIZED;
-	 }*/
+	 World->ChunkHash[WorldChunkIndex].ChunkX = TILE_CHUNK_UNINITIALIZED;
+	 World->ChunkHash[WorldChunkIndex].FirstBlock.EntityCount = 0;
+	 }
 }
 
 inline void RecanonicalizeCoord(real32 ChunkDim, int32 *Tile, real32 *TileRel) {
@@ -125,23 +124,13 @@ inline world_position MapIntoChunkSpace(world *World, world_position BasePos, v3
 	world_position Result = BasePos;
 
 	Result.Offset_ += Offset;
-	RecanonicalizeCoord(World->ChunkDimInMeters.X, &Result.ChunkX, &Result.Offset_.X);
-	RecanonicalizeCoord(World->ChunkDimInMeters.Y, &Result.ChunkY, &Result.Offset_.Y);
-	RecanonicalizeCoord(World->ChunkDimInMeters.Z, &Result.ChunkZ, &Result.Offset_.Z);
+	RecanonicalizeCoord(World->ChunkDimInMeters.x, &Result.ChunkX, &Result.Offset_.x);
+	RecanonicalizeCoord(World->ChunkDimInMeters.y, &Result.ChunkY, &Result.Offset_.y);
+	RecanonicalizeCoord(World->ChunkDimInMeters.z, &Result.ChunkZ, &Result.Offset_.z);
 
 	return (Result);
 }
 
-inline world_position ChunkPositionFromTilePosition(world *World, int32 AbsTileX, int32 AbsTileY, int32 AbsTileZ,
-		v3 AdditionalOffset= V3(0,0,0)) {
-
-	world_position BasePos = { };
-	v3 Offset = World->TileSideInMeters * V3((real32) AbsTileX, (real32) AbsTileY, (real32) AbsTileZ);
-	world_position Result = MapIntoChunkSpace(World, BasePos, AdditionalOffset + Offset);
-
-	Assert(IsCanonical(World,Result.Offset_));
-	return (Result);
-}
 
 inline world_position CenteredChunkPoint(uint32 ChunkX, uint32 ChunkY, uint32 ChunkZ) {
 	world_position Result = { };
@@ -149,6 +138,17 @@ inline world_position CenteredChunkPoint(uint32 ChunkX, uint32 ChunkY, uint32 Ch
 	Result.ChunkX = ChunkX;
 	Result.ChunkY = ChunkY;
 	Result.ChunkZ = ChunkZ;
+
+	return (Result);
+}
+
+
+inline world_position CenteredChunkPoint(world_chunk *Chunk) {
+	world_position Result = { };
+
+	Result.ChunkX = Chunk->ChunkX;
+	Result.ChunkY = Chunk->ChunkY;
+	Result.ChunkZ = Chunk->ChunkZ;
 
 	return (Result);
 }

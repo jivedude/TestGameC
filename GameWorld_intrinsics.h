@@ -16,6 +16,11 @@ inline int32 RoundReal32ToInt32(real32 Real) {
 	return Result;
 }
 
+inline int32 FloorReal32ToInt32(real32 Real) {
+	int32 Result = ceilf(Real);
+	return Result;
+}
+
 inline int32 CeilReal32ToInt32(real32 Real) {
 	int32 Result = ceilf(Real);
 	return Result;
@@ -28,6 +33,11 @@ inline real32 SquareRoot(real32 Value) {
 
 inline real32 Sin(real32 Value) {
 	real32 Result = sinf(Value);
+	return Result;
+}
+
+inline real32 Cos(real32 Value) {
+	real32 Result = cosf(Value);
 	return Result;
 }
 
