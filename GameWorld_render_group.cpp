@@ -80,7 +80,7 @@ inline void Clear(render_group *Group, v4 Color) {
 	Entry->Color = Color;
 }
 
-inline render_entry_coordinate_system* PushCoords(render_group *Group, v2 Origin, v2 XAxis, v2 YAxis, v4 Color) {
+inline render_entry_coordinate_system* PushCoords(render_group *Group, v2 Origin, v2 XAxis, v2 YAxis, v4 Color, loaded_bitmap *Texture) {
 	render_entry_coordinate_system *Entry = (render_entry_coordinate_system *) PushRenderElement(
 			Group, render_entry_coordinate_system);
 	if (Entry) {
@@ -88,6 +88,7 @@ inline render_entry_coordinate_system* PushCoords(render_group *Group, v2 Origin
 		Entry->XAxis = XAxis;
 		Entry->YAxis = YAxis;
 		Entry->Color = Color;
+		Entry->Texture = Texture;
 	}
 	return Entry;
 }
@@ -139,7 +140,7 @@ static void DrawRectangle(loaded_bitmap *Buffer, v2 RealMin, v2 RealMax, real32 
 }
 
 static void DrawRectangleSlowly(loaded_bitmap *Buffer, v2 Origin, v2 XAxis, v2 YAxis, real32 R, real32 G, real32 B,
-		bool32 Filled = true) {
+		loaded_bitmap *Texture) {
 
 	v2 P[4] = { Origin, Origin + XAxis, Origin + XAxis + YAxis, Origin + YAxis };
 	int YMin = Buffer->Height;
@@ -178,9 +179,9 @@ static void DrawRectangleSlowly(loaded_bitmap *Buffer, v2 Origin, v2 XAxis, v2 Y
 	if (YMax > Buffer->Height - 1)
 		YMin = Buffer->Height - 1;
 
-	real32 A = 1.0f;
-	uint32 Color = (RoundReal32ToInt32(A * 255.0f) << 24) | (RoundReal32ToInt32(R * 255.0f) << 16)
-			| (RoundReal32ToInt32(G * 255.0f) << 8) | (RoundReal32ToInt32(B * 255.0f) << 0);
+
+	real32 InvXAxisLengthSq = 1.0f / LengthSq(XAxis);
+	real32 InvYAxisLengthSq = 1.0f / LengthSq(YAxis);
 
 	uint8 *Row = (uint8*) Buffer->Memory + YMin * Buffer->Pitch;
 	for (int32 Y = YMin; Y < YMax; ++Y) {
@@ -188,13 +189,73 @@ static void DrawRectangleSlowly(loaded_bitmap *Buffer, v2 Origin, v2 XAxis, v2 Y
 		for (int32 X = XMin; X < XMax; ++X) {
 
 			v2 PixelP = V2i(X, Y);
-			real32 Edge0 = Inner(PixelP - Origin, -YAxis);
-			real32 Edge1 = Inner(PixelP - (Origin + XAxis), XAxis);
-			real32 Edge2 = Inner(PixelP - (Origin + XAxis + YAxis), YAxis);
-			real32 Edge3 = Inner(PixelP - (Origin + YAxis), -XAxis);
+			v2 d = PixelP - Origin;
+
+			real32 Edge0 = Inner(d, -YAxis);
+			real32 Edge1 = Inner(d - XAxis, XAxis);
+			real32 Edge2 = Inner(d - XAxis - YAxis, YAxis);
+			real32 Edge3 = Inner(d - YAxis, -XAxis);
 
 			if (Edge0 < 0 && Edge1 < 0 && Edge2 < 0 && Edge3 < 0) {
-				*Pixel = Color;
+				real32 u = InvXAxisLengthSq * Inner(d ,XAxis);
+				real32 v = InvYAxisLengthSq * Inner(d, YAxis);
+
+				Assert(u>=0.0f && u<=1.0f);
+				Assert(v>=0.0f && v<=1.0f);
+
+				real32 tX = 1.0f + ((u * (real32)(Texture->Width - 3)) + 0.5f); //todo replace this jhack
+				real32 tY = 1.0f + ((v * (real32)(Texture->Height - 3)) +0.5f);
+
+				int32 x = (int32)tX;
+				int32 y = (int32)tY;
+
+				real32 fX = tX - (real32)x;
+				real32 fY = tY - (real32)y;
+
+
+				Assert(x<= Texture->Width);
+				Assert(y<= Texture->Height);
+
+				uint8* TexelPtr = (uint8*)Texture->Memory + (y*Texture->Pitch) + x*sizeof(uint32);
+				uint32 TexelPtrA= *(uint32*)(TexelPtr);
+				uint32 TexelPtrB= *(uint32*)(TexelPtr + sizeof(uint32));
+				uint32 TexelPtrC= *(uint32*)(TexelPtr + Texture->Pitch);
+				uint32 TexelPtrD= *(uint32*)(TexelPtr+ Texture->Pitch + sizeof(uint32));
+
+
+				v4 TexelA = {(real32) ((TexelPtrA >> 16) & 0xFF), (real32) ((TexelPtrA >> 8) & 0xFF), (real32) ((TexelPtrA >> 0) & 0xFF), (real32) ((TexelPtrA >> 24) & 0xFF)};
+				v4 TexelB = {(real32) ((TexelPtrB >> 16) & 0xFF), (real32) ((TexelPtrB >> 8) & 0xFF), (real32) ((TexelPtrB >> 0) & 0xFF), (real32) ((TexelPtrB >> 24) & 0xFF)};
+				v4 TexelC = {(real32) ((TexelPtrC >> 16) & 0xFF), (real32) ((TexelPtrC >> 8) & 0xFF), (real32) ((TexelPtrC >> 0) & 0xFF), (real32) ((TexelPtrC >> 24) & 0xFF)};
+				v4 TexelD = {(real32) ((TexelPtrD >> 16) & 0xFF), (real32) ((TexelPtrD >> 8) & 0xFF), (real32) ((TexelPtrD >> 0) & 0xFF), (real32) ((TexelPtrD >> 24) & 0xFF)};
+
+				v4 Texel = Lerp(Lerp(TexelA,fX, TexelB),fY, Lerp(TexelC,fX,TexelD));
+
+				real32 SR = Texel.r;
+				real32 SG = Texel.g;
+				real32 SB = Texel.b;
+				real32 SA = Texel.a;
+
+				real32 CAlpha = 1.0f;
+
+				real32 RSA = (SA / 255.0f) * CAlpha;
+
+				real32 DA = (real32) ((*Pixel >> 24) & 0xFF);
+				real32 DR = (real32) ((*Pixel >> 16) & 0xFF);
+				real32 DG = (real32) ((*Pixel >> 8) & 0xFF);
+				real32 DB = (real32) ((*Pixel >> 0) & 0xFF);
+				real32 RDA = (DA / 255.0f);
+
+				real32 InvRSa = (1.0f - RSA);
+				real32 A = 255.0f * (RSA + RDA - (RSA * RDA)); //Premultiplied alpha
+				real32 R = InvRSa * DR + SR;
+				real32 G = InvRSa * DG + SG;
+				real32 B = InvRSa * DB + SB;
+
+				*Pixel = (((uint32) (A + 0.5f) << 24) | ((uint32) (R + 0.5f) << 16) | ((uint32) (G + 0.5f) << 8)
+						| ((uint32) (B + 0.5f) << 0));
+
+
+
 			}
 			++Pixel;
 
@@ -313,7 +374,7 @@ internal void RenderGroupToOutput(render_group *RenderGroup, loaded_bitmap *Outp
 
 				P = Entry->Origin;
 				DrawRectangleSlowly(OutputTarget, Entry->Origin, Entry->XAxis, Entry->YAxis, Entry->Color.g,
-									Entry->Color.b, Entry->Color.b, true);
+									Entry->Color.b, Entry->Color.b, Entry->Texture);
 
 #if 0
 				for (uint32 PIndex = 0; PIndex < ArrayCount(Entry->Points); ++PIndex) {

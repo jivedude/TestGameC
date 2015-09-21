@@ -36,7 +36,7 @@ struct render_entry_coordinate_system {
 	v2 XAxis;
 	v2 YAxis;
 	v4 Color;
-	v2 Points[16];
+	loaded_bitmap* Texture;
 };
 
 struct render_entry_base {

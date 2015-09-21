@@ -930,18 +930,17 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 
 
 	GameState->Time += GameInput->dtForFrame;
-	real32 Angle = GameState->Time;
-	v2 Origin = ScreenCenter;
-	v2 XAxis = (50.0f + 50.0f*Cos(Angle))* V2(Cos(Angle),Sin(Angle));
-	v2 YAxis = V2(-(XAxis.y),XAxis.x);
+	real32 Angle = 0.5f*GameState->Time;
+	real32 Disp = 10.0f * (5.0f *Cos(Angle));
+	v2 Origin = ScreenCenter + V2(Disp,0.0f);
+	//v2 XAxis = 250.0f* V2(Cos(Angle),Sin(Angle));
+	//v2 YAxis = Perp(XAxis);
+
+	v2 XAxis = {300.0f ,0.0f};
+	v2 YAxis = {0.0f, 300.0f};
 	//v2 YAxis = 100.0f* V2(-Sin(Angle)*2,Cos(Angle)*0.5f);
-	render_entry_coordinate_system * C = PushCoords(RenderGroup,Origin,XAxis, YAxis, V4(Sin(Angle),Sin(Angle),0.0f,1.0f));
-	uint32 PIndex = 0;
-	for (real32 Y = 0.0f; Y < 1.0f;Y+=0.25) {
-		for (real32 X = 0.0f; X < 1.0f;X+=0.25) {
-			C->Points[PIndex++] = V2(X,Y);
-		}
-	}
+	PushCoords(RenderGroup,Origin,XAxis, YAxis, V4(Sin(Angle),Sin(Angle),0.0f,1.0f), &GameState->Tree);
+
 
 	RenderGroupToOutput(RenderGroup,DrawBuffer);
 

@@ -281,6 +281,12 @@ inline real32 Inner(v4 A, v4 B) {
 	return Result;
 }
 
+inline v4 Lerp(v4 A, real32 t, v4 B) {
+	v4 Result =  (1.0f -t)*A + t*B;
+	return Result;
+}
+
+
 ///
 /// OTHER OPS
 ///
@@ -537,6 +543,11 @@ GetBarycentric(rectangle3 Rect, v3 P) {
 	Result.x = SafeRatio0((P.x - Rect.Min.x) , (Rect.Max.x - Rect.Min.x) );
 	Result.y = SafeRatio0((P.y - Rect.Min.y) , (Rect.Max.y - Rect.Min.y) );
 	Result.z = SafeRatio0((P.z - Rect.Min.z) , (Rect.Max.z - Rect.Min.z) );
+	return Result;
+}
+
+inline v2 Perp(v2 A) {
+	v2 Result = {-(A.y),A.x};
 	return Result;
 }
 
