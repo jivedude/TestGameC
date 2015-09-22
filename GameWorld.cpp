@@ -323,7 +323,7 @@ internal sim_entity_collision_volume_group * MakeSimpleGroundedCollision(game_st
 
 internal void FillGroundChunk(transient_state *TranState, game_state *GameState, ground_buffer *GroundBuffer,
 		world_position *ChunkP) {
-
+#if 0
 	temporary_memory GroundMemory = BeginTemporaryMemory(&TranState->TransientArena);
 	render_group *GroundRenderGroup = AllocateRenderGroup(&TranState->TransientArena,MegaBytes(4),1.0f);
 
@@ -375,6 +375,7 @@ internal void FillGroundChunk(transient_state *TranState, game_state *GameState,
 
 	RenderGroupToOutput(GroundRenderGroup,&GroundBuffer->Bitmap);
 	EndTemporaryMemory(GroundMemory);
+#endif
 }
 
 internal void ClearBitmap(loaded_bitmap *Bitmap) {
@@ -933,13 +934,13 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 	real32 Angle = 0.5f*GameState->Time;
 	real32 Disp = 10.0f * (5.0f *Cos(Angle));
 	v2 Origin = ScreenCenter + V2(Disp,0.0f);
-	//v2 XAxis = 250.0f* V2(Cos(Angle),Sin(Angle));
-	//v2 YAxis = Perp(XAxis);
+	v2 XAxis = 250.0f* V2(Cos(Angle),Sin(Angle));
+	v2 YAxis = Perp(XAxis);
 
-	v2 XAxis = {300.0f ,0.0f};
-	v2 YAxis = {0.0f, 300.0f};
+	//v2 XAxis = {300.0f ,0.0f};
+	//v2 YAxis = {0.0f, 300.0f};
 	//v2 YAxis = 100.0f* V2(-Sin(Angle)*2,Cos(Angle)*0.5f);
-	PushCoords(RenderGroup,Origin,XAxis, YAxis, V4(Sin(Angle),Sin(Angle),0.0f,1.0f), &GameState->Tree);
+	PushCoords(RenderGroup,Origin,XAxis, YAxis, V4(1.0f,1.0f,1.0f,1.0f), &GameState->Tree);
 
 
 	RenderGroupToOutput(RenderGroup,DrawBuffer);

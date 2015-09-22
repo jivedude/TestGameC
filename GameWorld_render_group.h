@@ -25,13 +25,12 @@ struct render_group_entry_header {
 };
 
 struct render_entry_clear {
-	render_group_entry_header Header;
 	v4 Color;
 	//real32 R, G, B, A;
 };
 
 struct render_entry_coordinate_system {
-	render_group_entry_header Header;
+
 	v2 Origin;
 	v2 XAxis;
 	v2 YAxis;
@@ -48,7 +47,7 @@ struct render_entry_base {
 };
 
 struct render_entry_bitmap {
-	render_group_entry_header Header;
+
 	render_entry_base EntityBasis;
 	loaded_bitmap *Bitmap;
 	real32 A;
@@ -56,7 +55,7 @@ struct render_entry_bitmap {
 };
 
 struct render_entry_rectangle {
-	render_group_entry_header Header;
+
 	render_entry_base EntityBasis;
 	v2 Dim;
 	real32 R;

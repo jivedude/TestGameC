@@ -24,12 +24,15 @@ AllocateRenderGroup(memory_arena *Arena, uint32 MaxPushBufferSize, real32 Meters
 
 #define PushRenderElement(Group, type) (type *) PushRenderElement_(Group,sizeof(type), RenderGroupEntryType_##type)
 
-inline render_group_entry_header * PushRenderElement_(render_group *Group, uint32 Size, render_group_entry_type Type) {
-	render_group_entry_header *Result = 0;
+inline void* PushRenderElement_(render_group *Group, uint32 Size, render_group_entry_type Type) {
+	void* Result = 0;
+
+	Size += sizeof(render_group_entry_header);
 	if ((Group->PushBufferSize + Size) < Group->MaxPushBufferSize) {
-		Result = (render_group_entry_header *) (Group->PushBufferBase + Group->PushBufferSize);
+		render_group_entry_header *Header = (render_group_entry_header *) (Group->PushBufferBase + Group->PushBufferSize);
 		Group->PushBufferSize += Size;
-		Result->Type = Type;
+		Header->Type = Type;
+		Result = Header+1;
 
 	} else {
 		InvalidCodePath; //not enough mem
@@ -128,7 +131,7 @@ static void DrawRectangle(loaded_bitmap *Buffer, v2 RealMin, v2 RealMax, real32 
 				if (Y <= MinY + 1 || X <= MinX + 1 || Y >= MaxY - 2 || X >= MaxX - 2) {
 					*Pixel++ = Color;
 				} else {
-					*Pixel++;
+					Pixel++;
 				}
 
 			}
@@ -139,8 +142,10 @@ static void DrawRectangle(loaded_bitmap *Buffer, v2 RealMin, v2 RealMax, real32 
 
 }
 
-static void DrawRectangleSlowly(loaded_bitmap *Buffer, v2 Origin, v2 XAxis, v2 YAxis, real32 R, real32 G, real32 B,
+static void DrawRectangleSlowly(loaded_bitmap *Buffer, v2 Origin, v2 XAxis, v2 YAxis, v4 Color,
 		loaded_bitmap *Texture) {
+
+	//Color.rgb *= Color.a;
 
 	v2 P[4] = { Origin, Origin + XAxis, Origin + XAxis + YAxis, Origin + YAxis };
 	int YMin = Buffer->Height;
@@ -199,12 +204,12 @@ static void DrawRectangleSlowly(loaded_bitmap *Buffer, v2 Origin, v2 XAxis, v2 Y
 			if (Edge0 < 0 && Edge1 < 0 && Edge2 < 0 && Edge3 < 0) {
 				real32 u = InvXAxisLengthSq * Inner(d ,XAxis);
 				real32 v = InvYAxisLengthSq * Inner(d, YAxis);
-
+#if 0
 				Assert(u>=0.0f && u<=1.0f);
 				Assert(v>=0.0f && v<=1.0f);
-
-				real32 tX = 1.0f + ((u * (real32)(Texture->Width - 3)) + 0.5f); //todo replace this jhack
-				real32 tY = 1.0f + ((v * (real32)(Texture->Height - 3)) +0.5f);
+#endif
+				real32 tX = u * (real32)(Texture->Width - 2); //todo replace this jhack
+				real32 tY = v * (real32)(Texture->Height - 2);
 
 				int32 x = (int32)tX;
 				int32 y = (int32)tY;
@@ -235,7 +240,7 @@ static void DrawRectangleSlowly(loaded_bitmap *Buffer, v2 Origin, v2 XAxis, v2 Y
 				real32 SB = Texel.b;
 				real32 SA = Texel.a;
 
-				real32 CAlpha = 1.0f;
+				real32 CAlpha = Color.a;
 
 				real32 RSA = (SA / 255.0f) * CAlpha;
 
@@ -247,9 +252,9 @@ static void DrawRectangleSlowly(loaded_bitmap *Buffer, v2 Origin, v2 XAxis, v2 Y
 
 				real32 InvRSa = (1.0f - RSA);
 				real32 A = 255.0f * (RSA + RDA - (RSA * RDA)); //Premultiplied alpha
-				real32 R = InvRSa * DR + SR;
-				real32 G = InvRSa * DG + SG;
-				real32 B = InvRSa * DB + SB;
+				real32 R = InvRSa * DR + (( Color.r*(SR / 255.0f))*255.0f);
+				real32 G = InvRSa * DG + (( Color.g*(SG/ 255.0f))*255.0f);
+				real32 B = InvRSa * DB + (( Color.b*(SB/ 255.0f))*255.0f);
 
 				*Pixel = (((uint32) (A + 0.5f) << 24) | ((uint32) (R + 0.5f) << 16) | ((uint32) (G + 0.5f) << 8)
 						| ((uint32) (B + 0.5f) << 0));
@@ -344,10 +349,11 @@ internal void RenderGroupToOutput(render_group *RenderGroup, loaded_bitmap *Outp
 
 	for (uint32 BaseAddress = 0; BaseAddress < RenderGroup->PushBufferSize;) {
 		render_group_entry_header *Header = (render_group_entry_header*) (RenderGroup->PushBufferBase + BaseAddress);
-
+		void* Data = (uint8 *)Header + sizeof(*Header);
+		BaseAddress+=sizeof(*Header);
 		switch (Header->Type) {
 			case RenderGroupEntryType_render_entry_clear: {
-				render_entry_clear *Entry = (render_entry_clear *) Header;
+				render_entry_clear *Entry = (render_entry_clear *) Data;
 				BaseAddress += sizeof(*Entry);
 
 				DrawRectangle(OutputTarget, V2(0, 0), V2(OutputTarget->Width, OutputTarget->Height), Entry->Color.r,
@@ -356,7 +362,7 @@ internal void RenderGroupToOutput(render_group *RenderGroup, loaded_bitmap *Outp
 				break;
 
 			case RenderGroupEntryType_render_entry_coordinate_system: {
-				render_entry_coordinate_system *Entry = (render_entry_coordinate_system *) Header;
+				render_entry_coordinate_system *Entry = (render_entry_coordinate_system *) Data;
 				BaseAddress += sizeof(*Entry);
 
 				v2 Dim = { 4, 4 };
@@ -373,8 +379,7 @@ internal void RenderGroupToOutput(render_group *RenderGroup, loaded_bitmap *Outp
 				DrawRectangle(OutputTarget, P - Dim, P + Dim, 1.0f, 1.0f, 0.0f, true);
 
 				P = Entry->Origin;
-				DrawRectangleSlowly(OutputTarget, Entry->Origin, Entry->XAxis, Entry->YAxis, Entry->Color.g,
-									Entry->Color.b, Entry->Color.b, Entry->Texture);
+				DrawRectangleSlowly(OutputTarget, Entry->Origin, Entry->XAxis, Entry->YAxis, Entry->Color, Entry->Texture);
 
 #if 0
 				for (uint32 PIndex = 0; PIndex < ArrayCount(Entry->Points); ++PIndex) {
@@ -386,19 +391,19 @@ internal void RenderGroupToOutput(render_group *RenderGroup, loaded_bitmap *Outp
 			}
 				break;
 			case RenderGroupEntryType_render_entry_bitmap: {
-				render_entry_bitmap *Entry = (render_entry_bitmap *) Header;
+				render_entry_bitmap *Entry = (render_entry_bitmap *) Data;
 				BaseAddress += sizeof(*Entry);
 
 				v2 P = GetRenderEntityBasisP(RenderGroup, ScreenCenter, &Entry->EntityBasis);
 
 				Assert(Entry->Bitmap);
-
+#if 0
 				DrawBitmap(OutputTarget, Entry->Bitmap, P.x, P.y, Entry->A);
-
+#endif
 			}
 				break;
 			case RenderGroupEntryType_render_entry_rectangle: {
-				render_entry_rectangle *Entry = (render_entry_rectangle *) Header;
+				render_entry_rectangle *Entry = (render_entry_rectangle *) Data;
 				BaseAddress += sizeof(*Entry);
 
 				v2 P = GetRenderEntityBasisP(RenderGroup, ScreenCenter, &Entry->EntityBasis);
