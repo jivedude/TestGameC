@@ -84,6 +84,7 @@ typedef int32 bool32;
 #include "GameWorld_sim_region.h"
 #include "GameWorld_entity.h"
 #include "GameWorld_random.h"
+#include "GameWorld_render_group.h"
 
 
 #define KiloBytes(Value) ((Value) * 1024)
@@ -219,15 +220,9 @@ inline void ZeroMem(size_t Size, void *Ptr) {
 
 #define BITMAP_BYTES_PER_PIXEL 4
 
-struct loaded_bitmap {
-	int32 Width;
-	int32 Height;
-	int32 Pitch;
-	void *Memory;
-};
+
 
 struct hero_bitmaps {
-	v2 Align;
 	loaded_bitmap Head;
 	loaded_bitmap Cape;
 	loaded_bitmap Torso;
@@ -275,6 +270,11 @@ struct transient_state {
 	ground_buffer *GroundBuffers;
 
 	bool32 IsInitialized;
+
+	uint32 EnvMapWidth;
+	uint32 EnvMapHeight;
+	// NOTE(casey): 0 is bottom, 1 is middle, 2 is top
+	environment_map EnvMaps[3];
 };
 
 struct game_state {
@@ -303,12 +303,15 @@ struct game_state {
 	loaded_bitmap MonsterHead;
 	loaded_bitmap Shadow;
 	loaded_bitmap Tree;
+	loaded_bitmap TreeNormal;
 	loaded_bitmap Stairs;
 	loaded_bitmap Sword;
 
 	loaded_bitmap Grass[2];
 	loaded_bitmap Stone[4];
 	loaded_bitmap Tuft[3];
+
+	loaded_bitmap TestDiffuse;
 
 	pairwise_collision_rule *CollisionRuleHash[256];
 	pairwise_collision_rule *FirstFreeCollisionRule;
@@ -322,6 +325,7 @@ struct game_state {
 	sim_entity_collision_volume_group *StandardRoomColl;
 
 	real32 Time;
+	//real32 ZOffset;
 
 };
 

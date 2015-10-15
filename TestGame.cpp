@@ -69,7 +69,7 @@ void UpdateWindow(SDL_Renderer *Renderer, sdl_offscreen_buffer *Buffer) {
 	 dstRect.y = 10;
 	 dstRect.h = SCREEN_HEIGHT;
 	 dstRect.w = SCREEN_WIDTH;*/
-	SDL_RenderCopy(Renderer, Buffer->Texture, 0, 0);
+	SDL_RenderCopyEx(Renderer, Buffer->Texture, 0, 0,0,0,SDL_FLIP_VERTICAL);
 
 	SDL_RenderPresent(Renderer);
 }

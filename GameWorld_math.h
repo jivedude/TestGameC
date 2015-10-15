@@ -27,9 +27,7 @@ union v3 {
 };
 
 union v4 {
-	struct {
-		real32 x, y, z, w;
-	};
+
 	struct {
 		union {
 			struct {
@@ -41,6 +39,24 @@ union v4 {
 
 		};
 		real32 a;
+	};
+	struct {
+			union {
+				struct {
+					v3 xyz;
+				};
+				struct {
+					real32 x,y,z;
+				};
+
+			};
+			real32 w;
+		};
+
+	struct {
+		v2 xy;
+		real32 Ignored0_;
+		real32 Ignored1_;
 	};
 	real32 E[4];
 };
@@ -218,6 +234,26 @@ inline real32 Inner(v3 A, v3 B) {
 	Result = A.x * B.x + A.y * B.y + A.z * B.z;
 	return Result;
 }
+
+//get the length of a vector
+inline real32 LengthSq(v3 A) {
+	real32 Result = Inner(A, A);
+	return Result;
+}
+
+inline real32 Length(v3 A) {
+	real32 Result = SquareRoot(LengthSq(A));
+	return Result;
+}
+
+inline v3
+Normalize(v3 A)
+{
+    v3 Result = A * (1.0f / Length(A));
+
+    return(Result);
+}
+
 //
 // V4 Ops
 //
@@ -295,7 +331,12 @@ inline v4 Lerp(v4 A, real32 t, v4 B) {
 	return Result;
 }
 
-
+inline v4 ToV4(v3 xyz, real32 w) {
+	v4 Result;
+	Result.xyz = xyz;
+	Result.w = w;
+	return Result;
+}
 ///
 /// OTHER OPS
 ///
@@ -313,6 +354,14 @@ inline real32 Lerp(real32 A,real32 t,real32 B) {
 	return Result;
 }
 
+inline v3
+Lerp(v3 A, real32 t, v3 B)
+{
+    v3 Result = (1.0f - t)*A + t*B;
+
+    return(Result);
+}
+
 inline real32 Clamp(real32 Min,real32 Value, real32 Max) {
 	real32 Result = Value;
 	if (Result < Min) {
@@ -323,8 +372,20 @@ inline real32 Clamp(real32 Min,real32 Value, real32 Max) {
 	return Result;
 }
 
+
+
 inline real32 Clamp01(real32 Value) {
 	return Clamp(0.0f,Value,1.0f);
+}
+
+inline real32 Clamp01MapToRange(real32 Min, real32 t, real32 Max) {
+	real32 Result = 0.0f;
+	real32 Range = Max - Min;
+	if (Range != 0.0f ) {
+		Result = Clamp01((t - Min) / Range);
+	}
+
+	return Result;
 }
 
 //get the length of a vector
@@ -333,11 +394,7 @@ inline real32 LengthSq(v2 A) {
 	return Result;
 }
 
-//get the length of a vector
-inline real32 LengthSq(v3 A) {
-	real32 Result = Inner(A, A);
-	return Result;
-}
+
 
 
 inline real32 Length(v2 A) {
@@ -345,10 +402,7 @@ inline real32 Length(v2 A) {
 	return Result;
 }
 
-inline real32 Length(v3 A) {
-	real32 Result = SquareRoot(LengthSq(A));
-	return Result;
-}
+
 
 inline v2 Clamp01(v2 Value) {
 	v2 Result;

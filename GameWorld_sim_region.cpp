@@ -132,7 +132,8 @@ internal sim_region* BeginSim(memory_arena *SimArena, game_state *GameState, wor
 	real32 UpdateSafetyMarginZ = 1.0f;
 	SimRegion->World = World;
 	SimRegion->Origin = Origin;
-	SimRegion->UpdateableBounds = AddRadiusToRectangle(Bounds, V3(MaxEntityRadius, MaxEntityRadius, MaxEntityRadius));
+	SimRegion->UpdateableBounds = AddRadiusToRectangle(Bounds, V3(MaxEntityRadius, MaxEntityRadius, 0.0f));
+
 	SimRegion->Bounds = AddRadiusToRectangle(SimRegion->UpdateableBounds,
 			V3(UpdateSafetyMargin, UpdateSafetyMargin, UpdateSafetyMarginZ));
 
@@ -210,8 +211,10 @@ internal void EndSim(sim_region *SimRegion, game_state *GameState) {
 			//NewCameraP.Offset_.z = CamZOffset;
 #endif
 			GameState->CameraP = NewCameraP;
+#if 0
 			printf("Camera Pos : %.02f - %.02f - %.02f\n", GameState->CameraP.Offset_.x, GameState->CameraP.Offset_.y,
 					GameState->CameraP.Offset_.z);
+#endif
 			//	SimCameraRegion(GameState);
 		}
 	}
@@ -385,9 +388,10 @@ internal void MoveEntity(game_state *GameState, sim_region *SimRegion, sim_entit
 	}
 
 	ddP *= MoveSpec->Acceleration; // acceleration
+	v3 Drag = -MoveSpec->Drag*Entity->dP;
+	Drag.z = 0.0f;
+	ddP += Drag;
 
-	// ONly ON XY ??
-	ddP.xy += -MoveSpec->Drag * Entity->dP.xy; //the resistance
 	//ddP += -MoveSpec->Drag * Entity->dP; //the resistance
 
 	if (!IsSet(Entity, EntityFlag_ZSupported)) {
@@ -400,8 +404,8 @@ internal void MoveEntity(game_state *GameState, sim_region *SimRegion, sim_entit
 	Entity->dP = ddP * dt + Entity->dP;
 //v2 NewPlayerP = OldPlayerP + PlayerDelta;
 //printf("Player Vel : %.02f - .%02f\n", Entity->dP.x, Entity->dP.y);
-	if (Entity->Type == EntityType_Player)
-		printf("Player Pos : %.02f - %.02f - %.02f\n", Entity->P.x, Entity->P.y, Entity->P.z);
+	//if (Entity->Type == EntityType_Player)
+		//printf("Player Pos : %.02f - %.02f - %.02f\n", Entity->P.x, Entity->P.y, Entity->P.z);
 
 	real32 DistanceRemaining = Entity->DistanceLimit;
 	if (DistanceRemaining == 0.0f) {
