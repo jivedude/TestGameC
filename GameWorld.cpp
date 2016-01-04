@@ -73,8 +73,6 @@ static loaded_bitmap LoadBmpTexture(game_memory *GameMemory, const char* BmpFile
 	Result.WidthHeightRatio = SafeRatio0((real32)Result.Width,(real32)Result.Height);
 	real32 PixelsToMeters = 1.0f / 42.0f;
 
-	Result.NativeHeight = PixelsToMeters * Result.Height;
-
 
 	int RedShift = __builtin_ffs(BmpHeader->RedMask) - 1; //Move it to instrinsics
 	int GreenShift = __builtin_ffs(BmpHeader->GreenMask) - 1;
@@ -881,6 +879,11 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 
 	//printf("PlayerPos: %d,%d - %.02f,%.02f\n", GameState->PlayerP.AbsTileX,GameState->PlayerP.AbsTileY,GameState->PlayerP.OffsetX,GameState->PlayerP.OffsetY);
 	v3 CameraPosition = Subtract(GameState->World,&GameState->CameraP, &SimCenterP);
+
+	PushRect(RenderGroup,V3(0.0f,0.0f,0.0f), GetDim(ScreenBounds), V4(1.0f,1.0f,0.0f,1),false);
+	//PushRect(RenderGroup,V3(0.0f,0.0f,0.0f), GetDim(CameraBoundsInMeters).xy, V4(1.0f,1.0f,1.0f,1),false);
+	PushRect(RenderGroup,V3(0.0f,0.0f,0.0f), GetDim(SimBounds).xy, V4(0.0f,1.0f,0.0f,1),false);
+	PushRect(RenderGroup,V3(0.0f,0.0f,0.0f), GetDim(SimRegion->Bounds).xy, V4(1.0f,0.0f,1.0f,1),false);
 
 	sim_entity *Entity = SimRegion->Entities;
 	for (uint32 EntityIndex = 0; EntityIndex < SimRegion->EntityCount; ++EntityIndex, Entity++) {

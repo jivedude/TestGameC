@@ -473,6 +473,12 @@ inline rectangle2 RectCenterDim(v2 Center,v2 Dim) {
 	return RectCenterHalfDim(Center,Dim*0.5f);
 }
 
+inline v2 GetDim(rectangle2 Rect) {
+	v2 Result = Rect.Max - Rect.Min;
+
+	return Result;
+}
+
 inline bool32 IsInRectangle(rectangle2 Rect,v2 Test) {
 	bool32 Result = ((Test.x >= Rect.Min.x) &&
 					(Test.x < Rect.Max.x) &&
@@ -568,6 +574,13 @@ inline rectangle3 Offset(rectangle3 A, v3 Offset) {
 
 	return Result;
 }
+
+
+inline v3 GetDim(rectangle3 Rect) {
+	v3 Result = Rect.Max - Rect.Min;
+	return Result;
+}
+
 
 inline real32
 SafeRatioN(real32 Numerator, real32 Divisor,real32 N) {
