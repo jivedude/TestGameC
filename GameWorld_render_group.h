@@ -25,7 +25,8 @@
  */
 
 struct loaded_bitmap {
-	int32 AlignX, AlignY;
+	v2 AlignPercentage;
+	real32 WidthHeightRatio;
 
 	int32 Width;
 	int32 Height;
@@ -84,6 +85,7 @@ struct render_entry_bitmap {
 
 	render_entry_base EntityBasis;
 	loaded_bitmap *Bitmap;
+	v2 Size;
 	v4 Color;
 
 };
@@ -98,15 +100,26 @@ struct render_entry_rectangle {
 
 };
 
+struct render_group_camera {
+	real32 FocalLength;
+	real32 DistanceAboveGround;
+};
+
 struct render_group {
 	render_basis *DefaultBasis;
-	real32 MetersToPixels;
 
 	uint32 MaxPushBufferSize;
 	uint32 PushBufferSize;
 	uint8 *PushBufferBase;
 
 	real32 GlobalAlpha;
+
+	//camera options
+	render_group_camera GameCamera;
+	render_group_camera RenderCamera;
+
+	real32 MetersToPixels; // Meters on the monitor you are viewing
+	v2 MonitorHalfDimInMeters;
 
 };
 

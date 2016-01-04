@@ -92,18 +92,25 @@ inline v4 Linear1ToSRGB255(v4 C) {
 }
 
 internal render_group *
-AllocateRenderGroup(memory_arena *Arena, uint32 MaxPushBufferSize, real32 MetersToPixels) {
+AllocateRenderGroup(memory_arena *Arena, uint32 MaxPushBufferSize,uint32 ResolutionPixelsX, uint32 ResolutionPixelsY) {
 	render_group *Result = PushStruct(Arena, render_group);
 	Result->PushBufferBase = (uint8 *) PushSize(Arena, MaxPushBufferSize);
 
 	Result->DefaultBasis = PushStruct(Arena, render_basis);
 	Result->DefaultBasis->P = V3(0, 0, 0);
-	Result->MetersToPixels = MetersToPixels;
 
 	Result->MaxPushBufferSize = MaxPushBufferSize;
 	Result->PushBufferSize = 0;
 	Result->GlobalAlpha = 1.0f;
 
+	Result->GameCamera.FocalLength = 0.4f;
+	Result->GameCamera.DistanceAboveGround = 5.0f;
+	Result->RenderCamera = Result->GameCamera;
+	Result->RenderCamera.DistanceAboveGround = 10.0f;
+
+	Result->MetersToPixels = (real32) ResolutionPixelsX*0.6f; //How big is the monitor. This is a first in gaming history, you have to specify how big a monitor is on which you are playing.
+	real32 PixelsToMeters = 1.0f / Result->MetersToPixels;
+	Result->MonitorHalfDimInMeters =  { 0.5f *ResolutionPixelsX * PixelsToMeters,0.5f * ResolutionPixelsY * PixelsToMeters};
 	return (Result);
 }
 
@@ -127,17 +134,20 @@ inline void* PushRenderElement_(render_group *Group, uint32 Size, render_group_e
 
 }
 
-inline void PushBitmap(render_group *Group, loaded_bitmap *Bitmap, v3 Offset, v4 Color = V4(1, 1, 1, 1)) {
+inline void PushBitmap(render_group *Group, loaded_bitmap *Bitmap, v3 Offset, real32 Height, v4 Color = V4(1, 1, 1, 1)) {
 
 	//PushPiece(Group, Bitmap, Offset, OffsetZ, Align, V4(1.0f, 1.0f, 1.0f, Alpha), EntityZC);
 
 	render_entry_bitmap *Piece = (render_entry_bitmap *) PushRenderElement(Group, render_entry_bitmap);
 	if (Piece) {
-		v2 Align = V2i(Bitmap->AlignX, Bitmap->AlignY);
+
 		Piece->EntityBasis.Basis = Group->DefaultBasis;
 		Piece->Bitmap = Bitmap;
+		v2 Size = V2(Height*Bitmap->WidthHeightRatio, Height);
+		Piece->Size = Size;
 		Piece->Color = Group->GlobalAlpha * Color;
-		Piece->EntityBasis.Offset = Group->MetersToPixels * Offset - V3(Align, 0);
+		v2 Align = Hadamard(Bitmap->AlignPercentage , Size);
+		Piece->EntityBasis.Offset = Offset - V3(Align, 0);
 
 	}
 }
@@ -147,11 +157,11 @@ inline void PushRect(render_group *Group, v3 Offset, v2 Dim, v4 Color, bool32 Fi
 	render_entry_rectangle *Piece = (render_entry_rectangle *) PushRenderElement(Group, render_entry_rectangle);
 
 	Piece->EntityBasis.Basis = Group->DefaultBasis;
-	Piece->EntityBasis.Offset = Group->MetersToPixels * (Offset - V3(0.5f * Dim, 0)); //+ V2(-HalfDim.x, HalfDim.y);
+	Piece->EntityBasis.Offset = Offset - V3(0.5f * Dim, 0); //+ V2(-HalfDim.x, HalfDim.y);
 
 	Piece->Color = Color;
 	Piece->Filled = Filled;
-	Piece->Dim = Group->MetersToPixels * Dim;
+	Piece->Dim = Dim;
 }
 
 inline void Clear(render_group *Group, v4 Color) {
@@ -518,29 +528,44 @@ internal void DrawBitmap(loaded_bitmap *Buffer, loaded_bitmap *BitMap, real32 Re
 struct entity_basis_p_result {
 	v2 P;
 	real32 Scale;
+	bool32 Valid;
 };
 
-inline entity_basis_p_result GetRenderEntityBasisP(render_group *RenderGroup, v2 ScreenCenter, render_entry_base *EntityBasis) {
+inline entity_basis_p_result GetRenderEntityBasisP(render_group *RenderGroup, v2 ScreenDim,
+		render_entry_base *EntityBasis) {
 
-	entity_basis_p_result Result ;
-	v3 EntityBaseP = RenderGroup->MetersToPixels * EntityBasis->Basis->P; //GetEntityGroundPoint(Entity); //Entity->P - V3(0,0,0.5f*Entity->Dim.z);
 
-	real32 ZFudge = (1.0f + 0.0015f * EntityBaseP.z);
+	entity_basis_p_result Result = { };
 
-	v2 EntityGroundPoint = ScreenCenter + ZFudge * (EntityBaseP.xy + EntityBasis->Offset.xy);
+	v2 ScreenCenter = 0.5f * ScreenDim;
 
-	v2 Center = EntityGroundPoint ;//+ V2(0, EntityBaseP.z + EntityBasis->Offset.z);
-	Result.P = Center;
-	Result.Scale = ZFudge;
+	v3 EntityBaseP = EntityBasis->Basis->P; //GetEntityGroundPoint(Entity); //Entity->P - V3(0,0,0.5f*Entity->Dim.z);
+
+
+	real32 DistanceToPz = RenderGroup->RenderCamera.DistanceAboveGround - EntityBaseP.z;
+
+	//real32 ZFudge = (1.0f + 0.0015f * EntityBaseP.z);
+
+	v3 RawXY = V3(EntityBaseP.xy + EntityBasis->Offset.xy,1.0f);
+
+	real32 NearClipPlane =  0.2f;
+	if (DistanceToPz > NearClipPlane) {
+		v3 ProjectedXY = (1.0f / DistanceToPz) * (RenderGroup->GameCamera.FocalLength * RawXY );
+
+		Result.P = ScreenCenter + RenderGroup->MetersToPixels * ProjectedXY.xy; //+ V2(0, EntityBaseP.z + EntityBasis->Offset.z);
+		Result.Scale = RenderGroup->MetersToPixels * ProjectedXY.z;
+		Result.Valid = true;
+	}
+
 	return Result;
 
 }
 
 internal void RenderGroupToOutput(render_group *RenderGroup, loaded_bitmap *OutputTarget) {
 
-	real32 PixelsToMeters = 1.0f/RenderGroup->MetersToPixels;
-
-	v2 ScreenCenter = { 0.5f * (real32) OutputTarget->Width, 0.5f * (real32) OutputTarget->Height };
+	v2 ScreenDim = { (real32) OutputTarget->Width, (real32) OutputTarget->Height };
+	//real32 MetersToPixels = ScreenDim.x / 30.0f;
+	real32 PixelsToMeters = 1.0f / RenderGroup->MetersToPixels;
 
 	for (uint32 BaseAddress = 0; BaseAddress < RenderGroup->PushBufferSize;) {
 		render_group_entry_header *Header = (render_group_entry_header*) (RenderGroup->PushBufferBase + BaseAddress);
@@ -576,7 +601,7 @@ internal void RenderGroupToOutput(render_group *RenderGroup, loaded_bitmap *Outp
 				P = Entry->Origin;
 				DrawRectangleSlowly(OutputTarget, Entry->Origin, Entry->XAxis, Entry->YAxis, Entry->Color,
 									Entry->Texture, Entry->NormalMap, Entry->Top, Entry->Middle, Entry->Bottom,
-									1.0f / RenderGroup->MetersToPixels);
+									PixelsToMeters);
 
 #if 0
 				for (uint32 PIndex = 0; PIndex < ArrayCount(Entry->Points); ++PIndex) {
@@ -590,13 +615,15 @@ internal void RenderGroupToOutput(render_group *RenderGroup, loaded_bitmap *Outp
 			case RenderGroupEntryType_render_entry_bitmap: {
 				render_entry_bitmap *Entry = (render_entry_bitmap *) Data;
 				BaseAddress += sizeof(*Entry);
-				entity_basis_p_result Basis = GetRenderEntityBasisP(RenderGroup, ScreenCenter, &Entry->EntityBasis);
+				entity_basis_p_result Basis = GetRenderEntityBasisP(RenderGroup, ScreenDim, &Entry->EntityBasis);
 #if 0
 
 				Assert(Entry->Bitmap);
 				DrawBitmap(OutputTarget, Entry->Bitmap, P.x, P.y, Entry->Color);
 #else
-				DrawRectangleSlowly(OutputTarget,Basis.P,Basis.Scale*V2i(Entry->Bitmap->Width,0),Basis.Scale*V2i(0,Entry->Bitmap->Height),Entry->Color,Entry->Bitmap,0,0,0,0,PixelsToMeters);
+				DrawRectangleSlowly(OutputTarget, Basis.P, Basis.Scale * V2(Entry->Size.x, 0),
+									Basis.Scale * V2(0, Entry->Size.y), Entry->Color, Entry->Bitmap, 0, 0, 0,
+									0, PixelsToMeters);
 #endif
 
 			}
@@ -605,7 +632,7 @@ internal void RenderGroupToOutput(render_group *RenderGroup, loaded_bitmap *Outp
 				render_entry_rectangle *Entry = (render_entry_rectangle *) Data;
 				BaseAddress += sizeof(*Entry);
 
-				entity_basis_p_result Basis = GetRenderEntityBasisP(RenderGroup, ScreenCenter, &Entry->EntityBasis);
+				entity_basis_p_result Basis = GetRenderEntityBasisP(RenderGroup, ScreenDim, &Entry->EntityBasis);
 
 				DrawRectangle(OutputTarget, Basis.P, Basis.P + Basis.Scale * Entry->Dim, Entry->Color, Entry->Filled);
 
@@ -615,4 +642,24 @@ internal void RenderGroupToOutput(render_group *RenderGroup, loaded_bitmap *Outp
 		}
 
 	}
+}
+
+inline v2 Unproject(render_group *Group, v2 ProjectedXY, real32 AtDistanceFromCamera) {
+	v2 WorldXY = (AtDistanceFromCamera / Group->GameCamera.FocalLength) * ProjectedXY;
+	return WorldXY;
+}
+
+inline rectangle2 GetCameraRectangleAtDistance(render_group *Group, real32 DistanceFromCamera) {
+
+	rectangle2 Result;
+
+	v2 RawXY = Unproject(Group, Group->MonitorHalfDimInMeters, DistanceFromCamera);
+
+	Result = RectCenterHalfDim(V2(0,0), RawXY);
+
+	return Result;
+}
+
+inline rectangle2 GetCameraRectangleAtTarget(render_group *Group) {
+	return GetCameraRectangleAtDistance(Group, Group->GameCamera.DistanceAboveGround);
 }

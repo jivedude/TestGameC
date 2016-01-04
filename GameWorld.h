@@ -284,8 +284,8 @@ struct game_state {
 	world *World;
 
 	real32 TypicalFloorHeight;
-	real32 MetersToPixels;
-	real32 PixelsToMeters;
+	//real32 MetersToPixels;
+	//real32 PixelsToMeters;
 
 	controlled_player ControlledPlayer; //multuiple or single?
 
