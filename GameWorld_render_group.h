@@ -27,6 +27,7 @@
 struct loaded_bitmap {
 	v2 AlignPercentage;
 	real32 WidthHeightRatio;
+	real32 NativeHeight;
 
 	int32 Width;
 	int32 Height;

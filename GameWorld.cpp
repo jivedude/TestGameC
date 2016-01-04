@@ -60,8 +60,8 @@ static loaded_bitmap LoadBmpTexture(game_memory *GameMemory, const char* BmpFile
 	// BMP color is AA BB GG RR and rows go bottom up
 	// In little endian 0xRRGGBBAA - but we want 0xAARRGGBB
 
-	real32 MetersToPixels = 42.0f;		//32.0f;//(real32) TileSideInPixels / World->TileSideInMeters;
-	real32 PixelsToMeters = 1.0f / MetersToPixels;
+	//real32 MetersToPixels = 42.0f;		//32.0f;//(real32) TileSideInPixels / World->TileSideInMeters;
+	//real32 PixelsToMeters = 1.0f / MetersToPixels;
 
 	uint32 AlphaMask = ~(BmpHeader->RedMask | BmpHeader->GreenMask | BmpHeader->BlueMask);
 
@@ -71,6 +71,9 @@ static loaded_bitmap LoadBmpTexture(game_memory *GameMemory, const char* BmpFile
 	Result.Height = BmpHeader->Height;
 	Result.AlignPercentage = TopDownAlignment(&Result,V2(AlignX,AlignY));
 	Result.WidthHeightRatio = SafeRatio0((real32)Result.Width,(real32)Result.Height);
+	real32 PixelsToMeters = 1.0f / 42.0f;
+
+	Result.NativeHeight = PixelsToMeters * Result.Height;
 
 
 	int RedShift = __builtin_ffs(BmpHeader->RedMask) - 1; //Move it to instrinsics
