@@ -6,6 +6,7 @@
  */
 
 //#include "GameWorld_render_group.h"
+#include <emmintrin.h>
 inline v4 Create4x8(uint32 Value) {
 	v4 Result = { (real32) ((Value >> 16) & 0xFF), (real32) ((Value >> 8) & 0xFF), (real32) ((Value >> 0) & 0xFF),
 			(real32) ((Value >> 24) & 0xFF) };
@@ -92,7 +93,7 @@ inline v4 Linear1ToSRGB255(v4 C) {
 }
 
 internal render_group *
-AllocateRenderGroup(memory_arena *Arena, uint32 MaxPushBufferSize,uint32 ResolutionPixelsX, uint32 ResolutionPixelsY) {
+AllocateRenderGroup(memory_arena *Arena, uint32 MaxPushBufferSize, uint32 ResolutionPixelsX, uint32 ResolutionPixelsY) {
 	render_group *Result = PushStruct(Arena, render_group);
 	Result->PushBufferBase = (uint8 *) PushSize(Arena, MaxPushBufferSize);
 
@@ -104,13 +105,14 @@ AllocateRenderGroup(memory_arena *Arena, uint32 MaxPushBufferSize,uint32 Resolut
 	Result->GlobalAlpha = 1.0f;
 
 	Result->GameCamera.FocalLength = 0.4f;
-	Result->GameCamera.DistanceAboveGround = 5.0f;
+	Result->GameCamera.DistanceAboveGround = 7.0f;
 	Result->RenderCamera = Result->GameCamera;
-	Result->RenderCamera.DistanceAboveGround = 10.0f;
+	Result->RenderCamera.DistanceAboveGround = 7.0f;
 
-	Result->MetersToPixels = (real32) ResolutionPixelsX*0.6f; //How big is the monitor. This is a first in gaming history, you have to specify how big a monitor is on which you are playing.
+	real32 WidthOfMonitor = 0.6f;
+	Result->MetersToPixels = (real32) ResolutionPixelsX * WidthOfMonitor; //How big is the monitor. This is a first in gaming history, you have to specify how big a monitor is on which you are playing.
 	real32 PixelsToMeters = 1.0f / Result->MetersToPixels;
-	Result->MonitorHalfDimInMeters =  { 0.5f *ResolutionPixelsX * PixelsToMeters,0.5f * ResolutionPixelsY * PixelsToMeters};
+	Result->MonitorHalfDimInMeters = {0.5f *ResolutionPixelsX * PixelsToMeters,0.5f * ResolutionPixelsY * PixelsToMeters};
 	return (Result);
 }
 
@@ -134,7 +136,8 @@ inline void* PushRenderElement_(render_group *Group, uint32 Size, render_group_e
 
 }
 
-inline void PushBitmap(render_group *Group, loaded_bitmap *Bitmap, v3 Offset, real32 Height, v4 Color = V4(1, 1, 1, 1)) {
+inline void PushBitmap(render_group *Group, loaded_bitmap *Bitmap, v3 Offset, real32 Height,
+		v4 Color = V4(1, 1, 1, 1)) {
 
 	//PushPiece(Group, Bitmap, Offset, OffsetZ, Align, V4(1.0f, 1.0f, 1.0f, Alpha), EntityZC);
 
@@ -143,10 +146,10 @@ inline void PushBitmap(render_group *Group, loaded_bitmap *Bitmap, v3 Offset, re
 
 		Piece->EntityBasis.Basis = Group->DefaultBasis;
 		Piece->Bitmap = Bitmap;
-		v2 Size = V2(Height*Bitmap->WidthHeightRatio, Height);
+		v2 Size = V2(Height * Bitmap->WidthHeightRatio, Height);
 		Piece->Size = Size;
 		Piece->Color = Group->GlobalAlpha * Color;
-		v2 Align = Hadamard(Bitmap->AlignPercentage , Size);
+		v2 Align = Hadamard(Bitmap->AlignPercentage, Size);
 		Piece->EntityBasis.Offset = Offset - V3(Align, 0);
 
 	}
@@ -279,7 +282,7 @@ inline v3 SampleEnvironmentMap(v2 ScreenSpaceUV, v3 SampleDirection, real32 Roug
 static void DrawRectangleSlowly(loaded_bitmap *Buffer, v2 Origin, v2 XAxis, v2 YAxis, v4 Color, loaded_bitmap *Texture,
 		loaded_bitmap *NormalMap, environment_map *Top, environment_map *Middle, environment_map *Bottom,
 		real32 PixelsToMeters) {
-
+	BEGIN_TIMED_BLOCK(DrawRectangleSlowly);
 	Color.rgb *= Color.a;
 
 	int WidthMax = (Buffer->Width - 1);
@@ -464,7 +467,298 @@ static void DrawRectangleSlowly(loaded_bitmap *Buffer, v2 Origin, v2 XAxis, v2 Y
 		}
 		Row += Buffer->Pitch;
 	}
+	END_TIMED_BLOCK(DrawRectangleSlowly);
+}
 
+static void DrawRectangleQuickly(loaded_bitmap *Buffer, v2 Origin, v2 XAxis, v2 YAxis, v4 Color, loaded_bitmap *Texture,
+		real32 PixelsToMeters) {
+	BEGIN_TIMED_BLOCK(DrawRectangleQuickly);
+
+	Color.rgb *= Color.a;
+
+	int WidthMax = (Buffer->Width - 1);
+	int HeightMax = (Buffer->Height - 1);
+
+	//real32 InvWidthMax = 1.0f / (real32) WidthMax;
+	//real32 InvHeightMax = 1.0f / (real32) HeightMax;
+
+	//real32 OriginY = (Origin + 0.5f * XAxis + 0.5f * YAxis).y;
+	//real32 FixedCastY = InvHeightMax * OriginY;
+
+	__m128 Originx = _mm_set1_ps((real32) Origin.x);
+	__m128 Originy = _mm_set1_ps((real32) Origin.y);
+	real32 Inv255 = 1.0f / 255.0f;
+	__m128 Inv255_4x = _mm_set1_ps(Inv255);
+	//real32 One255 = 255.0f;
+	__m128 One255_4x = _mm_set1_ps(255.0f);
+	__m128 Onef_4x = _mm_set1_ps(1.0f);
+	__m128 Zero_4x = _mm_set1_ps(0.0f);
+	__m128 Half_4x = _mm_set1_ps(0.5f);
+	__m128i MaskFF = _mm_set1_epi32(0x000000FF);
+
+	__m128 Colorr_4x = _mm_set1_ps(Color.r);
+	__m128 Colorg_4x = _mm_set1_ps(Color.g);
+	__m128 Colorb_4x = _mm_set1_ps(Color.b);
+	__m128 Colora_4x = _mm_set1_ps(Color.a);
+
+	__m128 WidthM2 = _mm_set1_ps((real32) Texture->Width - 2);
+	__m128 HeightM2 = _mm_set1_ps((real32) Texture->Height - 2);
+
+	v2 P[4] = { Origin, Origin + XAxis, Origin + XAxis + YAxis, Origin + YAxis };
+	int YMin = HeightMax;
+	int YMax = 0;
+	int XMin = WidthMax;
+	int XMax = 0;
+
+	for (int PIndex = 0; PIndex < 4; PIndex++) {
+		v2 TestP = P[PIndex];
+		int FloorX = FloorReal32ToInt32(TestP.x);
+		int CeilX = CeilReal32ToInt32(TestP.x);
+
+		int FloorY = FloorReal32ToInt32(TestP.y);
+		int CeilY = CeilReal32ToInt32(TestP.y);
+
+		if (YMin > FloorY) {
+			YMin = FloorY;
+		}
+		if (YMax < CeilY) {
+			YMax = CeilY;
+		}
+		if (XMin > FloorX) {
+			XMin = FloorX;
+		}
+		if (XMax < CeilX) {
+			XMax = CeilX;
+		}
+	}
+
+	if (XMin < 0)
+		XMin = 0;
+	if (YMin < 0)
+		YMin = 0;
+	if (XMax > WidthMax)
+		XMax = WidthMax;
+	if (YMax > HeightMax)
+		YMax = HeightMax;
+
+	real32 InvXAxisLengthSq = 1.0f / LengthSq(XAxis);
+	real32 InvYAxisLengthSq = 1.0f / LengthSq(YAxis);
+
+	v2 nXAxis = InvXAxisLengthSq * XAxis;
+	v2 nYAxis = InvYAxisLengthSq * YAxis;
+
+	__m128 nXAxisx_4x = _mm_set1_ps(nXAxis.x);
+	__m128 nXAxisy_4x = _mm_set1_ps(nXAxis.y);
+
+	__m128 nYAxisx_4x = _mm_set1_ps(nYAxis.x);
+	__m128 nYAxisy_4x = _mm_set1_ps(nYAxis.y);
+
+	uint8 *Row = (uint8*) Buffer->Memory + YMin * Buffer->Pitch;
+	BEGIN_TIMED_BLOCK (ProcessPixel);
+	for (int32 Y = YMin; Y < YMax; ++Y) {
+		uint32 *Pixel = (uint32*) Row + XMin;
+		for (int32 XI = XMin; XI < XMax; XI += 4) {
+
+			__m128i SampleA;
+			__m128i SampleB;
+			__m128i SampleC;
+			__m128i SampleD;
+
+			//v4 Dest = C
+
+			__m128 Blendedr;
+			__m128 Blendedg;
+			__m128 Blendedb;
+			__m128 Blendeda;
+
+			__m128 PixelPx = _mm_set_ps((real32) XI + 3, (real32) XI + 2, (real32) XI + 1, (real32) XI + 0);
+			__m128 PixelPy = _mm_set1_ps((real32) Y);
+			__m128 dx = _mm_sub_ps(PixelPx, Originx);
+			__m128 dy = _mm_sub_ps(PixelPy, Originy);
+
+			__m128 U = _mm_add_ps(_mm_mul_ps(dx, nXAxisx_4x), _mm_mul_ps(dy, nXAxisy_4x));
+			__m128 V = _mm_add_ps(_mm_mul_ps(dx, nYAxisx_4x), _mm_mul_ps(dy, nYAxisy_4x));
+
+			__m128i WriteMask = _mm_castps_si128(
+					_mm_and_ps(_mm_and_ps(_mm_cmpge_ps(U, Zero_4x), _mm_cmple_ps(U, Onef_4x)),
+								_mm_and_ps(_mm_cmpge_ps(V, Zero_4x), _mm_cmple_ps(V, Onef_4x))));
+
+			if (_mm_movemask_epi8(WriteMask) != 0) {
+
+				__m128i OriginalDest = _mm_loadu_si128((__m128i *) Pixel);
+
+				U = _mm_min_ps(_mm_max_ps(U, Zero_4x), Onef_4x);
+				V = _mm_min_ps(_mm_max_ps(V, Zero_4x), Onef_4x);
+
+				__m128 tX = _mm_mul_ps(U, WidthM2);	//todo replace this jhack
+				__m128 tY = _mm_mul_ps(V, HeightM2);
+
+				__m128i FetchX_4x = _mm_cvttps_epi32(tX);
+				__m128i FetchY_4x = _mm_cvttps_epi32(tY);
+
+				__m128 fX = _mm_sub_ps(tX, _mm_cvtepi32_ps(FetchX_4x));
+				__m128 fY = _mm_sub_ps(tY, _mm_cvtepi32_ps(FetchY_4x));
+
+#define M(a, i) ((float *)&(a))[i]
+#define MI(a, i) ((uint32 *)&(a))[i]
+
+				for (int I = 0; I < 4; I++) {
+
+					int32 FetchX = MI(FetchX_4x, I);
+					int32 FetchY = MI(FetchY_4x, I);
+
+					Assert(FetchX <= Texture->Width);
+					Assert(FetchY <= Texture->Height);
+
+					uint8* TexelPtr = (uint8*) Texture->Memory + (FetchY * Texture->Pitch) + FetchX * sizeof(uint32);
+					MI(SampleA,I)= *(uint32*) (TexelPtr);
+					MI(SampleB,I)= *(uint32*) (TexelPtr + sizeof(uint32));
+					MI(SampleC,I)= *(uint32*) (TexelPtr + Texture->Pitch);
+					MI(SampleD,I)= *(uint32*) (TexelPtr + Texture->Pitch + sizeof(uint32));
+
+				}
+
+				__m128 TexelAr = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(SampleA, 16), MaskFF));
+				__m128 TexelAg = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(SampleA, 8), MaskFF));
+				__m128 TexelAb = _mm_cvtepi32_ps(_mm_and_si128(SampleA, MaskFF));
+				__m128 TexelAa = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(SampleA, 24), MaskFF));
+
+				__m128 TexelBr = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(SampleB, 16), MaskFF));
+				__m128 TexelBg = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(SampleB, 8), MaskFF));
+				__m128 TexelBb = _mm_cvtepi32_ps(_mm_and_si128(SampleB, MaskFF));
+				__m128 TexelBa = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(SampleB, 24), MaskFF));
+
+				__m128 TexelCr = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(SampleC, 16), MaskFF));
+				__m128 TexelCg = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(SampleC, 8), MaskFF));
+				__m128 TexelCb = _mm_cvtepi32_ps(_mm_and_si128(SampleC, MaskFF));
+				__m128 TexelCa = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(SampleC, 24), MaskFF));
+
+				__m128 TexelDr = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(SampleD, 16), MaskFF));
+				__m128 TexelDg = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(SampleD, 8), MaskFF));
+				__m128 TexelDb = _mm_cvtepi32_ps(_mm_and_si128(SampleD, MaskFF));
+				__m128 TexelDa = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(SampleD, 24), MaskFF));
+
+				__m128 DestB = _mm_cvtepi32_ps(_mm_and_si128(OriginalDest, MaskFF));
+				__m128 DestG = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(OriginalDest, 8), MaskFF));
+				__m128 DestR = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(OriginalDest, 16), MaskFF));
+				__m128 DestA = _mm_cvtepi32_ps(_mm_and_si128(_mm_srli_epi32(OriginalDest, 24), MaskFF));
+
+				//TexelA = SRGB255ToLinear1(TexelA);
+				TexelAr = _mm_mul_ps(Inv255_4x, TexelAr);
+				TexelAg = _mm_mul_ps(Inv255_4x, TexelAg);
+				TexelAb = _mm_mul_ps(Inv255_4x, TexelAb);
+				TexelAa = _mm_mul_ps(Inv255_4x, TexelAa);
+
+				TexelBr = _mm_mul_ps(Inv255_4x, TexelBr);
+				TexelBg = _mm_mul_ps(Inv255_4x, TexelBg);
+				TexelBb = _mm_mul_ps(Inv255_4x, TexelBb);
+				TexelBa = _mm_mul_ps(Inv255_4x, TexelBa);
+
+				TexelCr = _mm_mul_ps(Inv255_4x, TexelCr);
+				TexelCg = _mm_mul_ps(Inv255_4x, TexelCg);
+				TexelCb = _mm_mul_ps(Inv255_4x, TexelCb);
+				TexelCa = _mm_mul_ps(Inv255_4x, TexelCa);
+
+				TexelDr = _mm_mul_ps(Inv255_4x, TexelDr);
+				TexelDg = _mm_mul_ps(Inv255_4x, TexelDg);
+				TexelDb = _mm_mul_ps(Inv255_4x, TexelDb);
+				TexelDa = _mm_mul_ps(Inv255_4x, TexelDa);
+
+				__m128 ifX = _mm_sub_ps(Onef_4x, fX);
+				__m128 ifY = _mm_sub_ps(Onef_4x, fY);
+
+				__m128 l0 = _mm_mul_ps(ifY, ifX);
+				__m128 l1 = _mm_mul_ps(ifY, fX);
+				__m128 l2 = _mm_mul_ps(fY, ifX);
+				__m128 l3 = _mm_mul_ps(fY, fX);
+
+				__m128 Texelr = _mm_add_ps(_mm_add_ps(_mm_mul_ps(l0, TexelAr), _mm_mul_ps(l1, TexelBr)),
+											_mm_add_ps(_mm_mul_ps(l2, TexelCr), _mm_mul_ps(l3, TexelDr)));
+				__m128 Texelg = _mm_add_ps(_mm_add_ps(_mm_mul_ps(l0, TexelAg), _mm_mul_ps(l1, TexelBg)),
+											_mm_add_ps(_mm_mul_ps(l2, TexelCg), _mm_mul_ps(l3, TexelDg)));
+				__m128 Texelb = _mm_add_ps(_mm_add_ps(_mm_mul_ps(l0, TexelAb), _mm_mul_ps(l1, TexelBb)),
+											_mm_add_ps(_mm_mul_ps(l2, TexelCb), _mm_mul_ps(l3, TexelDb)));
+				__m128 Texela = _mm_add_ps(_mm_add_ps(_mm_mul_ps(l0, TexelAa), _mm_mul_ps(l1, TexelBa)),
+											_mm_add_ps(_mm_mul_ps(l2, TexelCa), _mm_mul_ps(l3, TexelDa)));
+				//v4 Texel = Lerp(Lerp(TexelA, fX, TexelB), fY, Lerp(TexelC, fX, TexelD));
+
+				Texelr = _mm_mul_ps(Texelr, Colorr_4x);
+				Texelg = _mm_mul_ps(Texelg, Colorg_4x);
+				Texelb = _mm_mul_ps(Texelb, Colorb_4x);
+				Texela = _mm_mul_ps(Texela, Colora_4x);
+
+				Texelr = _mm_min_ps(Texelr, Onef_4x);
+				Texelg = _mm_min_ps(Texelg, Onef_4x);
+				Texelb = _mm_min_ps(Texelb, Onef_4x);
+
+				Texelr = _mm_max_ps(Texelr, Zero_4x);
+				Texelg = _mm_max_ps(Texelg, Zero_4x);
+				Texelb = _mm_max_ps(Texelb, Zero_4x);
+
+				DestR = _mm_mul_ps(Inv255_4x, DestR);
+				DestG = _mm_mul_ps(Inv255_4x, DestG);
+				DestB = _mm_mul_ps(Inv255_4x, DestB);
+				DestA = _mm_mul_ps(Inv255_4x, DestA);
+
+				__m128 InvTexelA = _mm_sub_ps(Onef_4x, Texela);
+				//Dest = SRGB255ToLinear1(Dest);
+				//v4 Blended = InvTexelA * Dest + Texel;
+				Blendedr = _mm_add_ps(_mm_mul_ps(InvTexelA, DestR), Texelr);
+				Blendedg = _mm_add_ps(_mm_mul_ps(InvTexelA, DestG), Texelg);
+				Blendedb = _mm_add_ps(_mm_mul_ps(InvTexelA, DestB), Texelb);
+				Blendeda = _mm_add_ps(_mm_mul_ps(InvTexelA, DestA), Texela);
+
+				//v4 Blended255 = Linear1ToSRGB255(Blended);
+				Blendedr = _mm_mul_ps(One255_4x, Blendedr);
+				Blendedg = _mm_mul_ps(One255_4x, Blendedg);
+				Blendedb = _mm_mul_ps(One255_4x, Blendedb);
+				Blendeda = _mm_mul_ps(One255_4x, Blendeda);
+
+				//Set the rouding mode
+				__m128i Intr = _mm_cvtps_epi32(Blendedr);
+				__m128i Intg = _mm_cvtps_epi32(Blendedg);
+				__m128i Intb = _mm_cvtps_epi32(Blendedb);
+				__m128i Inta = _mm_cvtps_epi32(Blendeda);
+
+				__m128i Out = _mm_or_si128(
+						_mm_or_si128(_mm_or_si128(_mm_slli_epi32(Intr, 16), _mm_slli_epi32(Intg, 8)), Intb),
+						_mm_slli_epi32(Inta, 24));
+
+				__m128i MaskedOut = _mm_or_si128(_mm_and_si128(WriteMask, Out),
+													_mm_andnot_si128(WriteMask, OriginalDest));
+
+				_mm_storeu_si128((__m128i *) Pixel, MaskedOut); //unaligned writing
+				//if (((uint64) Pixel & 15) == 0) {
+				//	*(__m128i *)Pixel = Out;
+				//}
+			}
+			Pixel += 4;
+
+#if 0
+			// One way of packing all together, but still 32 bits wide and not 8 bits
+
+			__m128i R1B1R0B0 = _mm_unpacklo_epi32(Intb,Intr);
+			__m128i A1G1A0G0 = _mm_unpacklo_epi32(Intg,Inta);
+			__m128i ARGB0 = _mm_unpacklo_epi32(R1B1R0B0, A1G1A0G0 );
+			__m128i ARGB1 = _mm_unpackhi_epi32(R1B1R0B0, A1G1A0G0 );
+			__m128i R3B3R2B2 = _mm_unpackhi_epi32(Intb,Intr);
+			__m128i A3G3A2G2 = _mm_unpackhi_epi32(Intg,Inta);
+			__m128i ARGB2 = _mm_unpacklo_epi32(R3B3R2B2,A3G3A2G2);
+			__m128i ARGB3 = _mm_unpackhi_epi32(R3B3R2B2,A3G3A2G2);
+
+			*(Pixel) = (uint32)M(ARGB0,1);
+			*(Pixel + 1) = (uint32)M(ARGB1,1);
+			*(Pixel + 2) = (uint32)M(ARGB2,1);
+			*(Pixel + 3) = (uint32)M(ARGB3,1);
+
+#endif
+
+		}
+		Row += Buffer->Pitch;
+	}
+
+	END_TIMED_BLOCK_COUNTED(ProcessPixel, (XMax - XMin + 1) * (YMax - YMin + 1));
+	END_TIMED_BLOCK(DrawRectangleQuickly);
 }
 
 internal void DrawBitmap(loaded_bitmap *Buffer, loaded_bitmap *BitMap, real32 RealX, real32 RealY, v4 Color) {
@@ -534,23 +828,21 @@ struct entity_basis_p_result {
 inline entity_basis_p_result GetRenderEntityBasisP(render_group *RenderGroup, v2 ScreenDim,
 		render_entry_base *EntityBasis) {
 
-
 	entity_basis_p_result Result = { };
 
 	v2 ScreenCenter = 0.5f * ScreenDim;
 
 	v3 EntityBaseP = EntityBasis->Basis->P; //GetEntityGroundPoint(Entity); //Entity->P - V3(0,0,0.5f*Entity->Dim.z);
 
-
 	real32 DistanceToPz = RenderGroup->RenderCamera.DistanceAboveGround - EntityBaseP.z;
 
-	//real32 ZFudge = (1.0f + 0.0015f * EntityBaseP.z);
+//real32 ZFudge = (1.0f + 0.0015f * EntityBaseP.z);
 
-	v3 RawXY = V3(EntityBaseP.xy + EntityBasis->Offset.xy,1.0f);
+	v3 RawXY = V3(EntityBaseP.xy + EntityBasis->Offset.xy, 1.0f);
 
-	real32 NearClipPlane =  0.2f;
+	real32 NearClipPlane = 0.2f;
 	if (DistanceToPz > NearClipPlane) {
-		v3 ProjectedXY = (1.0f / DistanceToPz) * (RenderGroup->GameCamera.FocalLength * RawXY );
+		v3 ProjectedXY = (1.0f / DistanceToPz) * (RenderGroup->GameCamera.FocalLength * RawXY);
 
 		Result.P = ScreenCenter + RenderGroup->MetersToPixels * ProjectedXY.xy; //+ V2(0, EntityBaseP.z + EntityBasis->Offset.z);
 		Result.Scale = RenderGroup->MetersToPixels * ProjectedXY.z;
@@ -563,8 +855,9 @@ inline entity_basis_p_result GetRenderEntityBasisP(render_group *RenderGroup, v2
 
 internal void RenderGroupToOutput(render_group *RenderGroup, loaded_bitmap *OutputTarget) {
 
+	BEGIN_TIMED_BLOCK(RenderGroupToOutput);
 	v2 ScreenDim = { (real32) OutputTarget->Width, (real32) OutputTarget->Height };
-	//real32 MetersToPixels = ScreenDim.x / 30.0f;
+//real32 MetersToPixels = ScreenDim.x / 30.0f;
 	real32 PixelsToMeters = 1.0f / RenderGroup->MetersToPixels;
 
 	for (uint32 BaseAddress = 0; BaseAddress < RenderGroup->PushBufferSize;) {
@@ -621,9 +914,9 @@ internal void RenderGroupToOutput(render_group *RenderGroup, loaded_bitmap *Outp
 				Assert(Entry->Bitmap);
 				DrawBitmap(OutputTarget, Entry->Bitmap, P.x, P.y, Entry->Color);
 #else
-				DrawRectangleSlowly(OutputTarget, Basis.P, Basis.Scale * V2(Entry->Size.x, 0),
-									Basis.Scale * V2(0, Entry->Size.y), Entry->Color, Entry->Bitmap, 0, 0, 0,
-									0, PixelsToMeters);
+				DrawRectangleQuickly(OutputTarget, Basis.P, Basis.Scale * V2(Entry->Size.x, 0),
+										Basis.Scale * V2(0, Entry->Size.y), Entry->Color, Entry->Bitmap,
+										PixelsToMeters);
 #endif
 
 			}
@@ -642,6 +935,7 @@ internal void RenderGroupToOutput(render_group *RenderGroup, loaded_bitmap *Outp
 		}
 
 	}
+	END_TIMED_BLOCK(RenderGroupToOutput);
 }
 
 inline v2 Unproject(render_group *Group, v2 ProjectedXY, real32 AtDistanceFromCamera) {
@@ -655,7 +949,7 @@ inline rectangle2 GetCameraRectangleAtDistance(render_group *Group, real32 Dista
 
 	v2 RawXY = Unproject(Group, Group->MonitorHalfDimInMeters, DistanceFromCamera);
 
-	Result = RectCenterHalfDim(V2(0,0), RawXY);
+	Result = RectCenterHalfDim(V2(0, 0), RawXY);
 
 	return Result;
 }

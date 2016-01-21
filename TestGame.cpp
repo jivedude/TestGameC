@@ -269,6 +269,20 @@ bool HandleEvent(SDL_Event *Event, game_controller_input *KeyboardController) {
 	return (ShouldQuit);
 }
 
+inline void HandleDebugCycleCount(game_memory *Memory) {
+
+	for(int CounterIndex = 0; CounterIndex < ArrayCount(Memory->Counter); ++CounterIndex) {
+		debug_cycle_counter *Counter = Memory->Counter + CounterIndex;
+		if (Counter->HitCount > 0) {
+			printf("%d: %u - %u (%u)\n",CounterIndex,Counter->CycleCount,Counter->HitCount, Counter->CycleCount / Counter->HitCount);
+		}
+
+		Counter->CycleCount = 0;
+		Counter->HitCount = 0;
+	}
+
+}
+
 int main(int argc, char** argv) {
 
 	uint32 REFRESHRATE = 30;
@@ -295,6 +309,7 @@ int main(int argc, char** argv) {
 #endif
 
 	game_memory GameMemory = { };
+
 	GameMemory.PermanentStorageSize = MegaBytes((uint64 )64);
 	GameMemory.PermanentStorage = mmap(BaseAddress, MegaBytes(64), PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS,
 			-1, 0);
@@ -341,9 +356,11 @@ int main(int argc, char** argv) {
 
 		Input.dtForFrame = WantedMSecPerFrame;
 
-		//printf("dtForFrame %.04f \n",Input.dtForFrame);
-		Game.GameUpdateAndRender(&GameBuffer, &GameMemory, &Input);
 
+		//printf("dtForFrame %.04f \n",Input.dtForFrame);
+
+		Game.GameUpdateAndRender(&GameBuffer, &GameMemory, &Input);
+		HandleDebugCycleCount(&GameMemory);
 		// We need to sleep here! for 60
 		//printf("Rendering %.04f \n",((1000.0f * (real64) (End - Start)) / (real64) PerfCountFrequency)) ;
 

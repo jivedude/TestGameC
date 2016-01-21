@@ -51,7 +51,9 @@ internal v2 TopDownAlignment(loaded_bitmap *Bitmap, v2 Align) {
 	return Align;
 }
 
-static loaded_bitmap LoadBmpTexture(game_memory *GameMemory, const char* BmpFileName,int32 AlignX=0,int32 AlignY=0) {
+
+
+static loaded_bitmap LoadBmpTexture(game_memory *GameMemory, const char* BmpFileName,int32 AlignX,int32 AlignY) {
 	loaded_bitmap Result = { };
 	debug_read_result BmpFile = GameMemory->DebugReadEntireFile(BmpFileName); //Thread context??
 
@@ -71,7 +73,7 @@ static loaded_bitmap LoadBmpTexture(game_memory *GameMemory, const char* BmpFile
 	Result.Height = BmpHeader->Height;
 	Result.AlignPercentage = TopDownAlignment(&Result,V2(AlignX,AlignY));
 	Result.WidthHeightRatio = SafeRatio0((real32)Result.Width,(real32)Result.Height);
-	real32 PixelsToMeters = 1.0f / 42.0f;
+
 
 
 	int RedShift = __builtin_ffs(BmpHeader->RedMask) - 1; //Move it to instrinsics
@@ -111,6 +113,12 @@ static loaded_bitmap LoadBmpTexture(game_memory *GameMemory, const char* BmpFile
 	Result.Pitch = -Result.Pitch;
 #endif
 
+	return Result;
+}
+
+static loaded_bitmap LoadBmpTexture(game_memory *GameMemory, const char* BmpFileName) {
+	loaded_bitmap Result = LoadBmpTexture(GameMemory,BmpFileName,0,0);
+	Result.AlignPercentage = V2(0.5f,0.5f);
 	return Result;
 }
 
@@ -378,11 +386,20 @@ internal void FillGroundChunk(transient_state *TranState, game_state *GameState,
 		world_position *ChunkP) {
 #if 1
 	temporary_memory GroundMemory = BeginTemporaryMemory(&TranState->TransientArena);
-	render_group *GroundRenderGroup = AllocateRenderGroup(&TranState->TransientArena, MegaBytes(4),1680,1050);
+	loaded_bitmap *Buffer = &GroundBuffer->Bitmap;
+	Buffer->AlignPercentage=V2(0.5f,0.5f);
+	Buffer->WidthHeightRatio = 1.0f;
+	render_group *GroundRenderGroup = AllocateRenderGroup(&TranState->TransientArena, MegaBytes(4),Buffer->Width,Buffer->Height);
 
 	Clear(GroundRenderGroup, V4(1.0f, 0.0f, 1.0f, 1.0f));
 
 	GroundBuffer->P = *ChunkP;
+
+	real32 Width = GameState->World->ChunkDimInMeters.x;
+	real32 Height = GameState->World->ChunkDimInMeters.y;
+	v2 HalfDim = 0.5f*V2(Width, Height);
+	//After ortographic stop multiplying
+	HalfDim = 2.5f * HalfDim;
 
 	int32 ChunkZ = ChunkP->ChunkZ;
 	for (int32 ChunkOffsetX = -1; ChunkOffsetX <= 1; ++ChunkOffsetX) {
@@ -393,7 +410,7 @@ internal void FillGroundChunk(transient_state *TranState, game_state *GameState,
 
 			random_series Series = Seed(253 * ChunkX + 37 * ChunkY + 19 * ChunkZ);
 
-			v2 Center = V2(ChunkOffsetX * GroundBuffer->Bitmap.Width, ChunkOffsetY * GroundBuffer->Bitmap.Height);
+			v2 Center = V2(ChunkOffsetX * Width, ChunkOffsetY * Height);
 
 			for (uint32 Ind = 0; Ind < 60; Ind++) {
 				loaded_bitmap * Stamp = 0;
@@ -403,12 +420,10 @@ internal void FillGroundChunk(transient_state *TranState, game_state *GameState,
 					Stamp = GameState->Stone + RandomChoice(&Series, 4);
 				}
 
-				v2 BitmapOffset = 0.5f * V2i(Stamp->Width, Stamp->Height);
-				v2 Offset = { GroundBuffer->Bitmap.Width * RandomUnilateral(&Series), GroundBuffer->Bitmap.Height
-						* RandomUnilateral(&Series) };
-				v2 P = Center + Offset - BitmapOffset;
+				v2 P = Center +Hadamard(HalfDim, V2(RandomBilateral(&Series), RandomBilateral(&Series) ) );
 
-				//PushBitmap(GroundRenderGroup, Stamp, V3(P, 0.0f),1.0f);
+				//PushBitmap(GroundRenderGroup, Stamp, V3(P, 0.0f),2.0f);
+
 
 			}
 			for (uint32 Ind = 0; Ind < 20; Ind++) {
@@ -416,10 +431,8 @@ internal void FillGroundChunk(transient_state *TranState, game_state *GameState,
 
 				Stamp = GameState->Tuft + RandomChoice(&Series, 3);
 
-				v2 BitmapOffset = 0.5f * V2i(Stamp->Width, Stamp->Height);
-				v2 Offset = { GroundBuffer->Bitmap.Width * RandomUnilateral(&Series), GroundBuffer->Bitmap.Height
-						* RandomUnilateral(&Series) };
-				v2 P = Center + Offset - BitmapOffset;
+				v2 P = Center +Hadamard(HalfDim, V2(RandomBilateral(&Series), RandomBilateral(&Series) ) );
+
 				//PushBitmap(GroundRenderGroup, Stamp, V3(P, 0.0f),1.0f);
 
 			}
@@ -461,7 +474,12 @@ internal void SetTopDownAlign(hero_bitmaps *Bitmaps, v2 Align) {
 	Bitmaps->Torso.AlignPercentage = TopDownAlignment(&Bitmaps->Torso, Align);
 }
 
+
+game_memory *DebugGlobalMemory;
 extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
+
+	DebugGlobalMemory = GameMemory;
+	BEGIN_TIMED_BLOCK(GameUpdateAndRender);
 
 	game_state *GameState = (game_state*) GameMemory->PermanentStorage;
 	uint32 GroundBufferWidth = 256;
@@ -604,19 +622,19 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 					uint32 AbsTileY = ScreenY * TilesPerHeight + TileY;
 
 					bool32 DoorTile = false;
-					if ((TileX == 0) && (!doorLeft || TileY != (TilesPerHeight / 2))) {
+					if ((TileX == 0) && (TileY % 2 == 0) && (!doorLeft || TileY != (TilesPerHeight / 2))) {
 						DoorTile = true;
 					}
 
-					if ((TileX == (TilesPerWidth - 1)) && (!doorRight || (TileY != TilesPerHeight / 2))) {
+					if ((TileX == (TilesPerWidth - 1)) && (TileY % 2 == 0) && (!doorRight || (TileY != TilesPerHeight / 2))) {
 						DoorTile = true;
 					}
 
-					if ((TileY == 0) && (!doorBottom || TileX != (TilesPerWidth / 2))) {
+					if ((TileY == 0) && (TileX % 2 == 0) && (!doorBottom || TileX != (TilesPerWidth / 2))) {
 						DoorTile = true;
 					}
 
-					if ((TileY == (TilesPerHeight - 1)) && (!doorTop || (TileX != TilesPerWidth / 2))) {
+					if ((TileY == (TilesPerHeight - 1)) && (TileX % 2 == 0) && (!doorTop || (TileX != TilesPerWidth / 2))) {
 						DoorTile = true;
 					}
 					if (DoorTile) {
@@ -721,7 +739,6 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 
 	world *World = GameState->World;
 
-
 	//DrawTestGround(&GameState->GroundBuffer, GameState);
 
 //playerpos
@@ -803,11 +820,17 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 		if (IsValid(GroundBuffer->P)) {
 			loaded_bitmap* Bitmap = &GroundBuffer->Bitmap;
 			v3 Delta = Subtract(GameState->World, &GroundBuffer->P, &GameState->CameraP);
-			Bitmap->AlignPercentage = TopDownAlignment(Bitmap,0.5f*V2(Bitmap->Width ,Bitmap->Height));
-			render_basis *Basis = PushStruct(&TranState->TransientArena,render_basis );
-			RenderGroup->DefaultBasis = Basis;
-			Basis->P = Delta ;//+ V3(0,0,GameState->ZOffset);
-			//PushBitmap(RenderGroup, Bitmap,V3(0,0,0));
+			if ((Delta.z >= -1.0f) && (Delta.z < 1.0f) ) {
+				Bitmap->AlignPercentage = V2(0.5f,0.5f);//TopDownAlignment(Bitmap,0.5f*V2(Bitmap->Width ,Bitmap->Height));
+				render_basis *Basis = PushStruct(&TranState->TransientArena,render_basis );
+				RenderGroup->DefaultBasis = Basis;
+				Basis->P = Delta ;//+ V3(0,0,GameState->ZOffset);
+				float GroundSideInMeters = World->ChunkDimInMeters.x;
+				PushBitmap(RenderGroup, Bitmap, V3(0, 0, 0), GroundSideInMeters);
+#if 0
+				PushRect(RenderGroup,V3(0,0,0), V2(GroundSideInMeters,GroundSideInMeters),V4(1.0f,1.0f,0.0f,1.0f),false);
+#endif
+			}
 		}
 	}
 
@@ -852,7 +875,7 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 					}
 
 					if (FurthestBuffer) {
-						printf("Groundbuffer TO FILL in Chunk %d:%d \n", ChunkCenterP.ChunkX, ChunkCenterP.ChunkY);
+						//printf("Groundbuffer TO FILL in Chunk %d:%d \n", ChunkCenterP.ChunkX, ChunkCenterP.ChunkY);
 						FillGroundChunk(TranState, GameState, FurthestBuffer, &ChunkCenterP);
 					}
 					//loaded_bitmap GroundBitmap = TranState->GroundBitmapTemplate;
@@ -860,9 +883,6 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 					//printf("Groundbuffer DRAW Chunk %d:%d \n",EmptyBuffer->P.ChunkX,EmptyBuffer->P.ChunkY);
 
 					v2 ScreenDim = World->ChunkDimInMeters.xy;
-#if 0
-					PushRect(RenderGroup, RelP.xy, 0.0f, ScreenDim, V4(1.0f, 1.0f, 0.0f, 1.0f), false);
-#endif
 					//}
 				}
 			}
@@ -880,6 +900,11 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 	//printf("PlayerPos: %d,%d - %.02f,%.02f\n", GameState->PlayerP.AbsTileX,GameState->PlayerP.AbsTileY,GameState->PlayerP.OffsetX,GameState->PlayerP.OffsetY);
 	v3 CameraPosition = Subtract(GameState->World,&GameState->CameraP, &SimCenterP);
 
+	render_basis *Basis = PushStruct(&TranState->TransientArena, render_basis);
+	Basis->P = V3(0.0f,0.0f,0.0f);
+	RenderGroup->DefaultBasis = Basis;
+
+	//printf("ScreenBounds %.2f X, %.2f Y\n",GetDim(ScreenBounds).x,GetDim(ScreenBounds).y);
 	PushRect(RenderGroup,V3(0.0f,0.0f,0.0f), GetDim(ScreenBounds), V4(1.0f,1.0f,0.0f,1),false);
 	//PushRect(RenderGroup,V3(0.0f,0.0f,0.0f), GetDim(CameraBoundsInMeters).xy, V4(1.0f,1.0f,1.0f,1),false);
 	PushRect(RenderGroup,V3(0.0f,0.0f,0.0f), GetDim(SimBounds).xy, V4(0.0f,1.0f,0.0f,1),false);
@@ -1028,8 +1053,8 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 				case EntityType_Space: {
 					for (uint32 VolumeIndex = 0; VolumeIndex < Entity->Collision->VolumeCount; ++VolumeIndex) {
 						sim_entity_collision_volume *Volume = Entity->Collision->Volumes + VolumeIndex;
-						PushRect(RenderGroup, Volume->OffsetP - V3(0, 0, 0.5f * Volume->Dim.z), Volume->Dim.xy,
-									V4(0, 0.5f, 1.0f, 1), false);
+						//PushRect(RenderGroup, Volume->OffsetP - V3(0, 0, 0.5f * Volume->Dim.z), Volume->Dim.xy,
+						//			V4(0, 0.5f, 1.0f, 1), false);
 					}
 				}
 					break;
@@ -1112,5 +1137,7 @@ extern "C" GAME_UPDATE_AND_RENDER(GameUpdateAndRender) {
 
 	CheckArena(&GameState->WorldArena);
 	CheckArena(&TranState->TransientArena);
+
+	END_TIMED_BLOCK(GameUpdateAndRender);
 }
 

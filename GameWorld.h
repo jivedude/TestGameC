@@ -98,14 +98,58 @@ typedef int32 bool32;
 
 #define ArrayCount(Array) (sizeof(Array) / sizeof(Array[0]))
 
-#if DEBUG
+#if DEBUG_CODE
 #define Assert(Test) if (!(Test)) {*(int *)0 = 0;}
 #define InvalidCodePath Assert(!"InvalidCodePath")
 #define InvalidDefaultCase default: {InvalidCodePath;} break
+
+
 #else
-#define Assert(Test) (void (0))
-#define InvalidCodePath
+#define Assert(Test) if (!(Test)) {*(int *)0 = 0;}
+#define InvalidCodePath Assert(!"InvalidCodePath")
+#define InvalidDefaultCase default: {InvalidCodePath;} break
 #endif
+
+
+enum  {
+	DebugCycleCounter_GameUpdateAndRender,
+	DebugCycleCounter_RenderGroupToOutput,
+	DebugCycleCounter_DrawRectangleSlowly,
+	DebugCycleCounter_ProcessPixel,
+	DebugCycleCounter_DrawRectangleQuickly,
+	DebugCycleCounter_Count,
+};
+
+struct debug_cycle_counter {
+	uint64 CycleCount;
+	uint64 HitCount;
+};
+
+#if defined(__i386__)
+
+static __inline__ unsigned long long rdtsc(void)
+{
+    unsigned long long int x;
+    __asm__ volatile (".byte 0x0f, 0x31" : "=A" (x));
+    return x;
+}
+
+#elif defined(__x86_64__)
+
+static __inline__ unsigned long long rdtsc(void)
+{
+    unsigned hi, lo;
+    __asm__ __volatile__ ("rdtsc" : "=a"(lo), "=d"(hi));
+    return ( (unsigned long long)lo)|( ((unsigned long long)hi)<<32 );
+}
+
+#endif
+
+extern struct game_memory *DebugGlobalMemory ;
+
+#define BEGIN_TIMED_BLOCK(ID) uint64 StartCycleCount##ID = rdtsc();
+#define END_TIMED_BLOCK(ID) DebugGlobalMemory->Counter[DebugCycleCounter_##ID].CycleCount += rdtsc() - StartCycleCount##ID; DebugGlobalMemory->Counter[DebugCycleCounter_##ID].HitCount++;
+#define END_TIMED_BLOCK_COUNTED(ID,Count) DebugGlobalMemory->Counter[DebugCycleCounter_##ID].CycleCount += rdtsc() - StartCycleCount##ID; DebugGlobalMemory->Counter[DebugCycleCounter_##ID].HitCount += Count;
 
 struct debug_read_result {
 	uint32 ContentSize;
@@ -341,6 +385,7 @@ struct game_memory {
 	debug_platform_read_entire_file *DebugReadEntireFile;
 	debug_platform_free_file_memory *DebugFreeFileMemory;
 
+	debug_cycle_counter Counter[DebugCycleCounter_Count];
 };
 
 internal low_entity* GetLowEntity(game_state *GameState, uint32 Index) {

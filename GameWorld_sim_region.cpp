@@ -72,13 +72,13 @@ internal sim_entity* AddEntityRaw(game_state *GameState, sim_region *SimRegion, 
 	sim_entity_hash *Entry = GetHashFromStorageIndex(SimRegion, StorageIndex);
 	if (Entry->Ptr == 0) {
 		if (SimRegion->EntityCount < SimRegion->MaxEntityCount) //check for enough sapce?
-				{
+			{
 			Entity = SimRegion->Entities + SimRegion->EntityCount++;
 			Entry->Index = StorageIndex;
 			Entry->Ptr = Entity;
 
 			if (Source) {
-				// TODO(casey): This should really be a decompression step, not
+				// TODO: This should really be a decompression step, not
 				// a copy!
 				*Entity = Source->Sim;
 				LoadEntityReference(GameState, SimRegion, &Entity->Sword);
